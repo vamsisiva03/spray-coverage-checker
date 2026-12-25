@@ -53,10 +53,20 @@ def normalize_lighting(image_bgr: np.ndarray, cfg: LightingConfig) -> np.ndarray
 
     if cfg.enable_shadow_normalization:
         h, w = l_ch.shape
-        sigma = max(15.0, max(h, w) * cfg.illumination_sigma_ratio)
+        long_side = max(h, w)
+        sigma = max(15.0, long_side * cfg.illumination_sigma_ratio)
         # Estimate smooth background lighting field (shadows/gradients).
         l_float = l_ch.astype(np.float32)
-        illum = cv2.GaussianBlur(l_float, (0, 0), sigmaX=sigma, sigmaY=sigma)
+        if cfg.illumination_blur_max_dim > 0 and long_side > cfg.illumination_blur_max_dim:
+            scale = cfg.illumination_blur_max_dim / float(long_side)
+            small_w = max(1, int(round(w * scale)))
+            small_h = max(1, int(round(h * scale)))
+            small_sigma = max(1.0, sigma * scale)
+            small_l = cv2.resize(l_float, (small_w, small_h), interpolation=cv2.INTER_AREA)
+            small_illum = cv2.GaussianBlur(small_l, (0, 0), sigmaX=small_sigma, sigmaY=small_sigma)
+            illum = cv2.resize(small_illum, (w, h), interpolation=cv2.INTER_LINEAR)
+        else:
+            illum = cv2.GaussianBlur(l_float, (0, 0), sigmaX=sigma, sigmaY=sigma)
         illum = np.maximum(illum, 1.0)
         # Divide out uneven lighting and scale back to the target lightness.
         corrected = (l_float / illum) * cfg.target_lightness

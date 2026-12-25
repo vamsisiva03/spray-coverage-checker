@@ -1,8 +1,9 @@
-# Spray Coverage Checker — Mobile App (Phase 2, Step 1)
+# Spray Coverage Checker — Mobile App (Phase 2, Step 2)
 
-An offline Android Flutter app designed for farmers to photograph yellow water-sensitive paper (WSP) outdoors in bright sunlight and check spray coverage.
+An offline Android Flutter app designed for farmers to photograph yellow water-sensitive paper (WSP) outdoors in bright sunlight and measure spray coverage directly on the device using **OpenCV (`opencv_dart` / `dartcv4`)**.
 
-> **Current status (Phase 2, Step 1):** UI, navigation, and full-resolution image selection **only**. Analysis currently uses `FakeCoverageAnalyzer`, so the Result screen displays a prominent **`DEMO DATA - not a real measurement`** banner. Real on-device analysis will be connected in a later step.
+> **Current status (Phase 2, Step 2):** Real offline measurement engine connected via `OpenCvCoverageAnalyzer` running inside a background Dart isolate (`Isolate.run`). Demo banner and demo warnings are hidden on real results.
+> **Important:** Accuracy on **real** water-sensitive paper photos has **not** yet been validated.
 
 ---
 
@@ -12,40 +13,50 @@ An offline Android Flutter app designed for farmers to photograph yellow water-s
 mobile/
 ├── android/app/src/main/AndroidManifest.xml  # No CAMERA, INTERNET, or storage permissions
 ├── lib/
-│   ├── main.dart                      # App entry & dependency injection
-│   ├── l10n/
-│   │   └── app_strings.dart           # ALL user-facing text (Tamil/Telugu-ready)
-│   ├── theme/
-│   │   └── app_theme.dart             # High-contrast sunlight theme, >= 48 dp targets
+│   ├── main.dart                      # Wires OpenCvCoverageAnalyzer (offline, background isolate)
+│   ├── l10n/app_strings.dart          # ALL user-facing text (Tamil/Telugu-ready)
+│   ├── theme/app_theme.dart           # High-contrast sunlight theme, >= 48 dp targets
 │   ├── models/
 │   │   ├── analysis_result.dart       # Mirrors Python src/spray_coverage/models.py
-│   │   └── analysis_exception.dart    # Clear error types for picker & analyzer
+│   │   └── analysis_exception.dart    # Same error types as Python
 │   ├── services/
 │   │   ├── coverage_analyzer.dart     # Abstract CoverageAnalyzer interface
-│   │   ├── fake_coverage_analyzer.dart# Demo placeholder implementation
+│   │   ├── opencv_coverage_analyzer.dart # Real pipeline inside Isolate.run()
+│   │   ├── cv_config.dart             # Exact mirror of Python config.py thresholds
+│   │   ├── cv_quality.dart            # Brightness, blur & normalized paper blur
+│   │   ├── cv_paper_detector.dart     # 4-proposal quad detector, warp & 2% trim
+│   │   ├── cv_lighting.dart           # LAB L-channel normalization + CLAHE + optional WB
+│   │   ├── cv_segmentation.dart       # LAB b <= 138 + HSV guard (morph OFF by default)
+│   │   ├── cv_coverage.dart           # stained / total * 100
+│   │   ├── cv_visualize.dart          # Side-by-side highlighted overlay PNG
+│   │   ├── fake_coverage_analyzer.dart# Kept ONLY for widget tests
 │   │   └── image_selection_service.dart # image_picker wrapper (no resize/compress + retrieveLostData)
-│   ├── widgets/
-│   │   ├── big_action_button.dart     # Large 60 dp outdoor button
-│   │   ├── demo_banner.dart           # "DEMO DATA - not a real measurement" banner
-│   │   ├── error_state_view.dart      # Friendly error card + Retry button
-│   │   └── loading_overlay.dart       # Analysis progress indicator
-│   └── screens/
-│       ├── home_screen.dart           # Title, tagline, Take Photo / Gallery / History / How to Use
-│       ├── how_to_use_screen.dart     # 5 short numbered outdoor steps
-│       ├── preview_screen.dart        # Pinch-to-zoom preview + Analyze / Retake
-│       ├── result_screen.dart         # Large %, stain overlay area, warnings, New Test
-│       └── history_screen.dart        # Empty state message only for now
+│   ├── widgets/                       # BigActionButton, DemoBanner, ErrorStateView, LoadingOverlay
+│   └── screens/                       # Home, How to Use, Preview, Result (pinch-to-zoom overlay), History
 └── test/
-    ├── fakes/test_doubles.dart        # Mock image selector & flaky analyzer
-    └── widget_test.dart               # Navigation, demo result, error/retry, lost-data tests
+    ├── fakes/test_doubles.dart        # Mock selector & flaky analyzer
+    ├── widget_test.dart               # UI, navigation, real/demo result & error tests
+    └── opencv_parity_test.dart        # Dart-vs-Python parity, EXIF rotation & 50+ MP test
 ```
 
 ### Key Design Choices
-- **No `CAMERA` permission declared:** `image_picker` delegates camera capture to the Android system camera app via intent, so declaring `CAMERA` would trigger an unnecessary runtime permission prompt. Gallery selection uses the Android Photo Picker (no storage permission required).
-- **No resizing or compression:** `pickImage(source: ...)` leaves `maxWidth`, `maxHeight`, and `imageQuality` unset so tiny spray droplets are preserved in full resolution.
-- **Process-death recovery:** On Android, `HomeScreen` calls `retrieveLostData()` at startup in case the OS closed the app while the camera was open.
-- **Offline by design:** No `INTERNET` permission in the main manifest, no login, no analytics, no heavy libraries.
-- **Localization-ready:** All visible text lives in `lib/l10n/app_strings.dart` so Tamil and Telugu ARB files can replace it later.
+- **Minimal OpenCV modules:** `pubspec.yaml` configures `dartcv4` hooks to include only `core`, `imgcodecs`, and `imgproc`.
+- **Off the UI thread safely:** Native OpenCV `cv.Mat` pointers never cross isolates; `Isolate.run` receives plain file paths/config, disposes every `Mat`, saves the overlay PNG, and returns a plain `AnalysisResult`.
+- **No `CAMERA` permission, no `INTERNET`, no resizing/compression:** Uses Android's system camera intent and Photo Picker with full-resolution images preserved.
+
+---
+
+## Build Note (Windows `python3.exe` Stub)
+
+If CMake fails inside `OpenCVDetectPython.cmake` due to a broken `python3.exe` stub at `C:\Users\kavet\AppData\Local\Python\bin\python3.exe`, run the build/test command with that folder removed from your **session-local** `PATH`:
+
+```powershell
+$env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -notmatch 'AppData\\Local\\Python\\bin') }) -join ';'
+flutter test -r expanded
+flutter build apk --debug
+```
+
+*(Subsequent builds reuse the cached OpenCV build and are much faster.)*
 
 ---
 

@@ -60,8 +60,10 @@ class AppStrings {
       'Highlighted stain overlay will appear here once real analysis is connected.';
   static const String warningsTitle = 'Notes & Warnings';
   static const String noWarnings = 'No warnings.';
-  static const String pixelsSummaryLabel = 'Demo pixel count';
+  static const String pixelsSummaryLabel = 'Stained pixels';
+  static const String demoPixelsSummaryLabel = 'Demo pixel count';
   static const String detectionMethodLabel = 'Detection method';
+  static const String overlayZoomHint = 'Pinch with two fingers to zoom the stain overlay.';
 
   // History screen
   static const String historyTitle = 'History';

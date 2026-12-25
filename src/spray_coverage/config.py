@@ -96,6 +96,10 @@ class LightingConfig:
     # Relative Gaussian blur sigma as a fraction of the image's longer side.
     # Large enough to capture shadows/gradients but not individual droplets.
     illumination_sigma_ratio: float = 0.10
+    # Compute the smooth illumination blur map on a downscaled copy (long side
+    # capped here) and upscale it back, keeping detection & segmentation at full
+    # resolution. Dramatically cuts time/memory on high-MP phone photos.
+    illumination_blur_max_dim: int = 256
     # Target lightness (0-255) after dividing out the estimated illumination.
     target_lightness: float = 195.0
     # Mild CLAHE on L channel to keep local contrast balanced.

@@ -136,3 +136,99 @@ Command: `pytest -v -s tests/test_pipeline.py` (Python 3.10.11, OpenCV 4.12.0, N
 - Real on-device image analysis (Result screen currently shows demo placeholder data from `FakeCoverageAnalyzer`).
 - Screen readability outdoors in direct sunlight on an actual phone.
 - History persistence, Tamil/Telugu translations, and release-signed APK builds.
+
+---
+
+## Phase 2, Step 2: Real Offline OpenCV Engine in Flutter (`opencv_dart` / `dartcv4`)
+
+*(No Python code or Phase 1 tests were modified.)*
+
+### What Was Built
+- Installed Android SDK `cmake/3.31.6` via `android.exe sdk install`.
+- Added `opencv_dart: ^2.3.3` (`dartcv4: 2.3.3`, requires Dart `>= 3.10`, Flutter `>= 3.38` — compatible with Flutter `3.50.4` / Dart `3.14.4`).
+- Configured `hooks.user_defines.dartcv4.include_modules: [imgcodecs, imgproc]` in `mobile/pubspec.yaml` (`core` is always included) — verified in CMake logs: `To be built: core imgcodecs imgproc`.
+- Ported all modules from `src/spray_coverage/` into `mobile/lib/services/` with identical thresholds, logic, warnings, and error messages:
+  - `cv_config.dart`, `cv_quality.dart`, `cv_paper_detector.dart`, `cv_lighting.dart`, `cv_segmentation.dart`, `cv_coverage.dart`, `cv_visualize.dart`, and `opencv_coverage_analyzer.dart`.
+- Runs the entire pipeline inside `Isolate.run(...)` so native OpenCV never blocks the UI thread and no native `cv.Mat` pointers cross isolates. Every `Mat` / `Vec*` is disposed explicitly.
+- Updated `mobile/lib/main.dart` to use `OpenCvCoverageAnalyzer` (kept `FakeCoverageAnalyzer` only for widget tests).
+- Updated `mobile/lib/screens/result_screen.dart` to hide `DemoBanner` and demo wording on real results (`isDemoData == false`), show `"Stained pixels"`, display coverage to 2 decimal places, and render the real side-by-side overlay PNG with pinch-to-zoom (`InteractiveViewer`).
+- Added `mobile/test/opencv_parity_test.dart` (Dart vs. Python parity, error parity, EXIF rotation tags 3/6/8, and 50.1 MP stress test) and a widget test confirming real results hide demo labels.
+
+### Actual Verification Output (2026-12-25)
+- `flutter analyze`: **`No issues found! (ran in 17.6s)`**
+- `flutter test -r expanded`: **`05:45 +12: All tests passed!`**
+  - **Dart vs. Python parity (target `<= 0.5 pp`):**
+    - `clean_0pct.png`: py `0.00%`, dart `0.00%`, diff `0.00 pp` (`edges`)
+    - `very_low_1pct.png`: py `0.98%`, dart `0.98%`, diff `0.00 pp` (`edges`)
+    - `tiny_droplets.png`: py `3.63%`, dart `3.63%`, diff `0.00 pp` (`edges`)
+    - `medium_25pct_tilted.png`: py `25.34%`, dart `25.34%`, diff `0.00 pp` (`edges`)
+    - `shadow_25pct.png`: py `25.42%`, dart `25.42%`, diff `0.00 pp` (`edges`)
+    - `warm_cast_25pct.png`: py `23.36%`, dart `23.36%`, diff `0.00 pp` (`edges`)
+    - `cool_cast_25pct.png`: py `25.49%`, dart `25.49%`, diff `0.00 pp` (`edges`)
+    - `heavy_60pct.png`: py `60.58%`, dart `60.58%`, diff `0.00 pp` (`edges`)
+    - `near_100pct.png`: py `96.67%`, dart `96.66%`, diff `0.00 pp` *(rounded from ~0.005–0.01 pp)* (`edges`)
+    - `full_frame_25pct.png`: py `25.33%`, dart `25.33%`, diff `0.00 pp` (`full_frame`)
+  - **Error parity:** `missing.png`, `err_dark.png`, `err_blurry.png`, `err_no_paper.png`, `err_too_small.png` all matched Python error types 5/5.
+  - **EXIF rotation parity (JPEG orientations 3, 6, 8):**
+    - Orientation 3 (180°): py `24.70% (682×418)`, dart `24.70% (682×418)`, diff `0.00 pp`
+    - Orientation 6 (90° CW): py `24.70% (418×682)`, dart `24.70% (418×682)`, diff `0.00 pp`
+    - Orientation 8 (270° CW): py `24.70% (418×682)`, dart `24.70% (418×682)`, diff `0.00 pp`
+  - **50.1 MP stress test (`8160×6144`, 9.7 MB JPEG, sharp card `6200×4200`):**
+    - Did not crash. `py=25.29%`, `dart=25.29%`, `diff=0.00 pp`, `warped=5948×4028`.
+    - `dart_elapsed=161,287 ms` (~2 min 41 s on desktop CPU).
+    - `rss_before=156.0 MB`, `rss_after=169.9 MB` (good cleanup / no large leak).
+    - `peak_before=168.6 MB`, **`peak_after=1175.5 MB` (~1.18 GB peak RAM)**.
+    - *(No size limit was added; awaiting decision before optimizing illumination blur or setting a resolution cap.)*
+- `flutter build apk --debug`: **`Running Gradle task 'assembleDebug'... 821.8s`** / **`√ Built build\app\outputs\flutter-apk\app-debug.apk`**
+
+### Build Note Encountered
+- Both Windows and Android CMake builds hit a broken stub `C:\Users\kavet\AppData\Local\Python\bin\python3.exe` (empty version string) inside `OpenCVDetectPython.cmake`. Removing that folder from the command-local `PATH` (and stopping the cached Gradle daemon) fixed the Android build cleanly without changing the user's system `PATH`.
+- Note: `opencv_dart` / `dartcv4` requires internet on the first build to fetch OpenCV source via CMake `FetchContent`. Runtime analysis inside the app is 100% offline.
+
+### Pending Decisions / Not Yet Tested
+- **50 MP performance/memory:** Real 50 MP photos took **161 s** and peaked at **1.18 GB RAM** (driven largely by `GaussianBlur` with `sigma = 0.10 × 6200 = 620` over 24M float32 pixels). Ask before adding a size limit or computing the smooth illumination map at reduced resolution.
+- Real camera capture, Photo Picker, overlay display, and `Isolate.run` performance/OOM behavior on a physical Android phone.
+- Accuracy on real water-sensitive paper photos (still unvalidated).
+
+---
+
+## Option 1 Optimization: Downscaled Illumination Blur Map (256 px Long Side)
+
+Applied symmetrically to both **Python** (`src/spray_coverage/config.py`, `src/spray_coverage/lighting.py`) and **Dart** (`mobile/lib/services/cv_config.dart`, `mobile/lib/services/cv_lighting.dart`). Only the smooth `L`-channel illumination blur map is computed on a downscaled copy (`illumination_blur_max_dim = 256`, `small_sigma = max(1.0, sigma * scale)`) and resized back with `INTER_LINEAR`. Paper detection, perspective warp, lighting division, CLAHE, and stain segmentation remain at **full source resolution**.
+
+### Actual Before vs. After Results (2026-12-25)
+
+**Python `pytest -v -s`:** `29 passed, 3 failed` (`12.25s`, unchanged — same 3 known 1–2 px micro-droplet failures). Every single measured coverage % stayed identical to `0.00 pp`.
+
+**Flutter `flutter test -r expanded`:** **`00:58 +12: All tests passed!`** (down from `05:45`).
+
+| Image | Py Before (%) | Py After (%) | Dart Before (%) | Dart After (%) | Py–Dart Diff (pp) |
+|---|---:|---:|---:|---:|---:|
+| `clean_0pct.png` | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| `very_low_1pct.png` | 0.98 | 0.98 | 0.98 | 0.98 | 0.00 |
+| `tiny_droplets.png` | 3.63 | 3.63 | 3.63 | 3.63 | 0.00 |
+| `medium_25pct_tilted.png` | 25.34 | 25.34 | 25.34 | 25.34 | 0.00 |
+| `shadow_25pct.png` | 25.42 | 25.42 | 25.42 | 25.42 | 0.00 |
+| `warm_cast_25pct.png` | 23.36 | 23.36 | 23.36 | 23.36 | 0.00 |
+| `cool_cast_25pct.png` | 25.49 | 25.49 | 25.49 | 25.49 | 0.00 |
+| `heavy_60pct.png` | 60.58 | 60.58 | 60.58 | 60.58 | 0.00 |
+| `near_100pct.png` | 96.67 | 96.67 | 96.66 | 96.66 | 0.00* |
+| `full_frame_25pct.png` | 25.33 | 25.33 | 25.33 | 25.33 | 0.00 |
+| `EXIF 3` (`682×418`) | 24.70 | 24.70 | 24.70 | 24.70 | 0.00 |
+| `EXIF 6` (`418×682`) | 24.70 | 24.70 | 24.70 | 24.70 | 0.00 |
+| `EXIF 8` (`418×682`) | 24.70 | 24.71 | 24.70 | 24.70 | 0.00* |
+| `50.1 MP` (`8160×6144`) | 25.29 | 25.29 | 25.29 | 25.29 | 0.00 |
+
+*(\*Rounded to 2 dp; unrounded diff `<= 0.01 pp`, well under the `0.50 pp` parity target.)*
+
+**50.1 MP Performance & Memory (`8160×6144`, card `6200×4200`, warped `5948×4028`):**
+- **Elapsed time (Dart):** `161,287 ms` (~2 min 41 s) → **`10,576 ms` (~10.6 s, 15.2× faster)**
+- **Peak memory (`maxRss`):** `1,175.5 MB` → **`1,150.3 MB`** (`-25.2 MB`; note peak RAM is still ~1.15 GB because full-resolution BGR/LAB/HSV/overlay matrices dominate memory for a 50 MP image).
+- **RSS after cleanup:** `157.6 MB` → `161.6 MB` (`+4.0 MB` net).
+
+### Release Split-ABI APKs
+Command: `flutter build apk --release --split-per-abi` (exit `0`, `974.8s`, after one retry following a transient DNS error to `github.com`):
+- `build\app\outputs\flutter-apk\app-armeabi-v7a-release.apk` — **19.0 MB**
+- `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` — **25.2 MB**
+- `build\app\outputs\flutter-apk\app-x86_64-release.apk` — **29.6 MB**
+*(Compare to unstripped debug APK: 213.4 MB. Note: release APK is currently debug-signed by Flutter's default template.)*

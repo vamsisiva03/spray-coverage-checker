@@ -27,6 +27,12 @@ class ResultScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final previewPath = result.overlayImagePath ?? originalImagePath;
+    final pixelLabel = result.isDemoData
+        ? AppStrings.demoPixelsSummaryLabel
+        : AppStrings.pixelsSummaryLabel;
+    final coverageText = result.isDemoData
+        ? '${result.coveragePercent.toStringAsFixed(1)}%'
+        : '${result.coveragePercent.toStringAsFixed(2)}%';
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.resultTitle)),
@@ -49,7 +55,7 @@ class ResultScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${result.coveragePercent.toStringAsFixed(1)}%',
+                      coverageText,
                       style: const TextStyle(
                         fontSize: 56,
                         fontWeight: FontWeight.w900,
@@ -59,7 +65,7 @@ class ResultScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '${AppStrings.pixelsSummaryLabel}: '
+                      '$pixelLabel: '
                       '${result.stainedPixels} / ${result.totalPaperPixels}',
                       style: textTheme.bodyMedium,
                       textAlign: TextAlign.center,
@@ -83,20 +89,24 @@ class ResultScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   SizedBox(
-                    height: 220,
+                    height: 240,
                     child: Container(
                       color: const Color(0xFFE5E7EB),
                       child: Stack(
                         fit: StackFit.expand,
                         children: <Widget>[
-                          Image.file(
-                            File(previewPath),
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Center(
-                              child: Icon(
-                                Icons.image_outlined,
-                                size: 64,
-                                color: AppTheme.textMuted,
+                          InteractiveViewer(
+                            minScale: 1.0,
+                            maxScale: 5.0,
+                            child: Image.file(
+                              File(previewPath),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Center(
+                                child: Icon(
+                                  Icons.image_outlined,
+                                  size: 64,
+                                  color: AppTheme.textMuted,
+                                ),
                               ),
                             ),
                           ),
@@ -121,6 +131,15 @@ class ResultScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (result.overlayImagePath != null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Text(
+                        AppStrings.overlayZoomHint,
+                        style: TextStyle(fontSize: 14, color: AppTheme.textMuted),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                 ],
               ),
             ),

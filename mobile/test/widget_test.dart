@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spray_coverage_checker/l10n/app_strings.dart';
 import 'package:spray_coverage_checker/main.dart';
 import 'package:spray_coverage_checker/models/analysis_exception.dart';
+import 'package:spray_coverage_checker/models/analysis_result.dart';
+import 'package:spray_coverage_checker/screens/result_screen.dart';
 import 'package:spray_coverage_checker/services/fake_coverage_analyzer.dart';
 import 'package:spray_coverage_checker/widgets/big_action_button.dart';
 
@@ -194,5 +196,47 @@ void main() {
 
     expect(find.text(AppStrings.previewTitle), findsOneWidget);
     expect(find.text(AppStrings.lostDataRecoveredNote), findsOneWidget);
+  });
+
+  testWidgets('Real ResultScreen hides demo banner and shows Stained pixels label', (tester) async {
+    const realResult = AnalysisResult(
+      coveragePercent: 25.34,
+      stainedPixels: 72243,
+      totalPaperPixels: 285076,
+      blurScore: 321.3,
+      globalBrightness: 134.6,
+      paperBrightness: 171.4,
+      paperAreaPx: 276649.0,
+      paperMinSidePx: 428.8,
+      paperMaxSidePx: 710.1,
+      paperCorners: <CornerPoint>[
+        CornerPoint(0, 0),
+        CornerPoint(500, 0),
+        CornerPoint(500, 400),
+        CornerPoint(0, 400),
+      ],
+      warpedWidth: 500,
+      warpedHeight: 400,
+      detectionMethod: 'edges',
+      paperBlurScore: 0.0873,
+      isDemoData: false,
+      warnings: <String>[
+        'No neutral reference card provided; strong warm/cool lighting casts can shift coverage.',
+      ],
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ResultScreen(
+          result: realResult,
+          originalImagePath: '/nonexistent/real.png',
+        ),
+      ),
+    );
+
+    expect(find.text(AppStrings.demoBannerTitle), findsNothing);
+    expect(find.text('25.34%'), findsOneWidget);
+    expect(find.text('${AppStrings.pixelsSummaryLabel}: 72243 / 285076'), findsOneWidget);
+    expect(find.textContaining(AppStrings.demoPixelsSummaryLabel), findsNothing);
   });
 }

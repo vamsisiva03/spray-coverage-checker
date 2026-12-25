@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n/app_strings.dart';
 import 'screens/home_screen.dart';
 import 'services/coverage_analyzer.dart';
-import 'services/fake_coverage_analyzer.dart';
 import 'services/image_selection_service.dart';
+import 'services/opencv_coverage_analyzer.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -12,7 +12,7 @@ void main() {
   runApp(
     SprayCoverageApp(
       imageSelector: DeviceImageSelectionService(),
-      analyzer: const FakeCoverageAnalyzer(),
+      analyzer: const OpenCvCoverageAnalyzer(),
     ),
   );
 }
