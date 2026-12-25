@@ -22,7 +22,12 @@ for p in (SRC, TESTS):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from generate_synthetic import build_sample, make_background  # noqa: E402
+from generate_synthetic import (  # noqa: E402
+    build_sample,
+    generate_stain_mask,
+    make_background,
+    render_card,
+)
 from spray_coverage import (  # noqa: E402
     DEFAULT_CONFIG,
     ImageLoadError,
@@ -248,3 +253,61 @@ def test_default_output_folder_and_override(tmp_path: Path) -> None:
     res_override = analyze_image(in_path, config=cfg, output_path=override_path, save_output=True)
     assert res_override.output_path == str(override_path)
     assert override_path.exists()
+
+
+def test_full_frame_skips_detection_warns_and_measures_accurately() -> None:
+    mask = generate_stain_mask(380, 560, target_coverage_percent=25.0, seed=91)
+    true_cov = (float(np.count_nonzero(mask)) / float(mask.size)) * 100.0
+    card = render_card(mask, seed=91)
+
+    result = analyze_bgr_image(card, config=DEFAULT_CONFIG, full_frame=True)
+    assert result.detection_method == "full_frame"
+    assert result.warped_shape == card.shape[:2]
+    assert result.paper_area_px == float(card.shape[0] * card.shape[1])
+    assert any("entire image is assumed to be water-sensitive paper" in w.lower() for w in result.warnings)
+    assert any("< 1500 px" in w for w in result.warnings)
+    _assert_accuracy("full_frame_25pct", result.coverage_percent, true_cov)
+
+
+def test_full_frame_keeps_blur_and_dark_quality_checks() -> None:
+    mask = generate_stain_mask(380, 560, target_coverage_percent=25.0, seed=92)
+    card = render_card(mask, seed=92)
+
+    blurred = cv2.GaussianBlur(card, (31, 31), 9.0)
+    with pytest.raises(ImageQualityError) as blur_exc:
+        analyze_bgr_image(blurred, config=DEFAULT_CONFIG, full_frame=True)
+    assert blur_exc.value.reason == "too_blurry"
+
+    dark = np.clip(card.astype(np.float32) * 0.12, 0, 255).astype(np.uint8)
+    with pytest.raises(ImageQualityError) as dark_exc:
+        analyze_bgr_image(dark, config=DEFAULT_CONFIG, full_frame=True)
+    assert dark_exc.value.reason == "too_dark"
+
+
+def test_cli_full_frame_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import analyze as cli
+
+    mask = generate_stain_mask(380, 560, target_coverage_percent=20.0, seed=93)
+    card = render_card(mask, seed=93)
+    in_path = tmp_path / "cropped_card.png"
+    out_path = tmp_path / "cropped_out.png"
+    cv2.imwrite(str(in_path), card)
+
+    rc = cli.main([str(in_path), "--full-frame", "--output", str(out_path)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert out_path.exists()
+    assert "Detection method:  full_frame" in captured.out
+    assert "entire image is assumed to be water-sensitive paper" in captured.out.lower()
+
+    # Without --full-frame, default behaviour still runs paper detection and rejects
+    # a tightly cropped card that has no contrasting outer border.
+    default_out = tmp_path / "default_out.png"
+    rc_default = cli.main([str(in_path), "--output", str(default_out)])
+    default_captured = capsys.readouterr()
+    assert rc_default == 1
+    assert not default_out.exists()
+    err_lower = default_captured.err.lower()
+    assert "not found" in err_lower or "too small" in err_lower

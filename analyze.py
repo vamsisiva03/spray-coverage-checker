@@ -57,6 +57,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional neutral reference card box x,y,w,h for white balance.",
     )
+    parser.add_argument(
+        "--full-frame",
+        action="store_true",
+        help=(
+            "Treat the entire image as already-cropped water-sensitive paper "
+            "(skips paper detection and perspective correction; keeps quality checks)."
+        ),
+    )
     return parser
 
 
@@ -80,6 +88,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             output_path=args.output,
             save_output=True,
             reference_card_bbox=args.ref_card,
+            full_frame=args.full_frame,
         )
     except SprayCoverageError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

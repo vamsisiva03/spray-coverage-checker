@@ -100,3 +100,39 @@ Command: `pytest -v -s tests/test_pipeline.py` (Python 3.10.11, OpenCV 4.12.0, N
 4. Add automatic neutral reference card detection (e.g., QR/gray-card template) for field photos.
 5. Evaluate glare detection (saturated white specular patches inside the paper) and curved/folded paper warning.
 6. Port the calibrated pipeline to Phase 2 (Flutter mobile app via OpenCV FFI / platform channel or server endpoint).
+
+---
+
+## Phase 2, Step 1: Flutter Android App Shell (`mobile/`)
+
+*(No Python code or Phase 1 tests were modified.)*
+
+### What Was Built
+- Generated `mobile/` with `flutter create --platforms=android --org com.spraycoverage --project-name spray_coverage_checker` (`Flutter 3.50.4`, `Dart 3.14.4`).
+- Added `image_picker: ^1.2.4` (no state-management libraries, no network/auth/analytics libraries).
+- Kept `mobile/android/app/src/main/AndroidManifest.xml` minimal: **no `CAMERA` permission**, **no `INTERNET` permission**, and **no storage/media permissions** (`image_picker` uses the system camera intent and Android Photo Picker).
+- Implemented architecture:
+  - `lib/l10n/app_strings.dart` — all user-facing text in one place (ready for Tamil and Telugu localization later).
+  - `lib/theme/app_theme.dart` — high-contrast outdoor theme (`>= 48 dp` touch targets, `60 dp` primary buttons).
+  - `lib/models/analysis_result.dart` & `analysis_exception.dart` — mirrors Python `src/spray_coverage/models.py` plus `isDemoData`.
+  - `lib/services/coverage_analyzer.dart`, `fake_coverage_analyzer.dart` (demo placeholder only), and `image_selection_service.dart` (full-resolution `pickImage` with no resize/compression, `retrieveLostData()` recovery on Android, friendly error mapping).
+  - `lib/widgets/` — `big_action_button.dart`, `demo_banner.dart`, `error_state_view.dart`, `loading_overlay.dart`.
+  - `lib/screens/` — `home_screen.dart`, `how_to_use_screen.dart`, `preview_screen.dart` (pinch-to-zoom `InteractiveViewer`, Analyze/Retake, loading overlay, inline error + Retry), `result_screen.dart` (large coverage %, highlighted-image area, warnings, `"New Test"`, prominent **`DEMO DATA - not a real measurement`** banner), `history_screen.dart` (empty state).
+  - `test/fakes/test_doubles.dart` & `test/widget_test.dart` — 7 widget tests.
+  - `mobile/README.md` — setup, architecture, and Android phone run steps.
+
+### Build Issues Encountered & Fixed
+1. `flutter analyze` flagged 12 deprecation infos for `package:flutter/material.dart` (Flutter 3.50.4 template already includes `material_ui: ^1.1.0`). Switched imports to `package:material_ui/material_ui.dart`.
+2. Initial `flutter build apk --debug` failed because the new Android CLI wrapper split Gradle's `ndk;28.2.13676358` argument at the semicolon. Installed `ndk/28.2.13676358` directly via `android.exe sdk install --sdk="C:\Users\kavet\AppData\Local\Android\sdk" ndk/28.2.13676358`.
+3. Retry failed in `:image_picker_android:compileDebugKotlin` with Kotlin's Windows cross-drive incremental cache error (pub cache on `C:`, project build folder on `D:`). Added `kotlin.incremental=false` in `mobile/android/gradle.properties`.
+
+### Actual Verification Output (2026-12-25)
+- `flutter analyze`: **`No issues found! (ran in 13.3s)`**
+- `flutter test`: **`00:03 +7: All tests passed!`**
+- `flutter build apk --debug`: **`Running Gradle task 'assembleDebug'... 79.1s`** / **`√ Built build\app\outputs\flutter-apk\app-debug.apk`**
+
+### Not Yet Tested
+- Real camera capture, Android Photo Picker, permission denials, and Android OS process-death (`retrieveLostData()`) on a physical Android phone.
+- Real on-device image analysis (Result screen currently shows demo placeholder data from `FakeCoverageAnalyzer`).
+- Screen readability outdoors in direct sunlight on an actual phone.
+- History persistence, Tamil/Telugu translations, and release-signed APK builds.

@@ -13,7 +13,7 @@ from .coverage import calculate_coverage
 from .errors import ImageLoadError
 from .lighting import apply_reference_white_balance, normalize_lighting
 from .models import AnalysisResult
-from .paper_detector import detect_paper
+from .paper_detector import DetectedPaper, detect_paper
 from .quality import check_global_quality, check_paper_quality
 from .segmentation import segment_blue_stains
 from .visualize import build_overlay_image
@@ -55,8 +55,13 @@ def analyze_bgr_image(
     image_bgr: np.ndarray,
     config: AppConfig = DEFAULT_CONFIG,
     reference_card_bbox: Optional[Tuple[int, int, int, int]] = None,
+    full_frame: bool = False,
 ) -> AnalysisResult:
-    """Run the full spray-coverage pipeline on an in-memory BGR image."""
+    """Run the full spray-coverage pipeline on an in-memory BGR image.
+
+    When ``full_frame`` is True, paper detection and perspective correction are
+    skipped and the entire image is treated as already-cropped flat paper.
+    """
     warnings = []
     white_balance_applied = False
     working = image_bgr
@@ -74,7 +79,27 @@ def analyze_bgr_image(
         )
 
     global_brightness, blur_score = check_global_quality(working, config.quality)
-    detected = detect_paper(working, config.paper)
+    if full_frame:
+        h, w = working.shape[:2]
+        corners = np.array(
+            [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]],
+            dtype=np.float32,
+        )
+        detected = DetectedPaper(
+            corners=corners,
+            area_px=float(h * w),
+            min_side_px=float(min(h, w)),
+            max_side_px=float(max(h, w)),
+            warped_bgr=working.copy(),
+            method="full_frame",
+            score=1.0,
+        )
+        warnings.append(
+            "Full-frame mode: paper detection and perspective correction were skipped; "
+            "the entire image is assumed to be water-sensitive paper."
+        )
+    else:
+        detected = detect_paper(working, config.paper)
     if detected.max_side_px < config.paper.min_recommended_long_side_px:
         warnings.append(
             f"Detected paper long side is {detected.max_side_px:.0f} px "
@@ -129,6 +154,7 @@ def analyze_image(
     output_path: Optional[str | Path] = None,
     save_output: bool = True,
     reference_card_bbox: Optional[Tuple[int, int, int, int]] = None,
+    full_frame: bool = False,
 ) -> AnalysisResult:
     """Load an image from disk, run analysis, and optionally save the overlay."""
     image_bgr = load_image(image_path)
@@ -136,6 +162,7 @@ def analyze_image(
         image_bgr,
         config=config,
         reference_card_bbox=reference_card_bbox,
+        full_frame=full_frame,
     )
     if save_output:
         target = Path(output_path) if output_path else default_output_path(
