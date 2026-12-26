@@ -232,3 +232,49 @@ Command: `flutter build apk --release --split-per-abi` (exit `0`, `974.8s`, afte
 - `build\app\outputs\flutter-apk\app-arm64-v8a-release.apk` — **25.2 MB**
 - `build\app\outputs\flutter-apk\app-x86_64-release.apk` — **29.6 MB**
 *(Compare to unstripped debug APK: 213.4 MB. Note: release APK is currently debug-signed by Flutter's default template.)*
+
+---
+
+## Open Issue: Purple / Violet & Small Dark-Mixed Stains Missed by HSV Hue Guard (`real1.jpg` Diagnosis, 2026-12-26)
+
+**Status:** **OPEN — No thresholds or engine code changed.** Awaiting full-resolution photos of real water-sensitive paper with reference measurements before making any segmentation change.
+
+### Input Resolution Mismatch
+- `tests/real_images/real1.jpg` was **`300 × 300`** (`218,123` bytes; warped `287 × 264` = `75,768` px), **82× smaller** than the Vivo V40 app result (`6,223,342` warped px).
+- Python engine on `real1.jpg`: **`5.51%`** (`4,176 / 75,768` px, `method=color_yellow_blue`, `blur=2991.51`, `paper_blur=0.7825`, `max_side=299.0 px`).
+- Vivo V40 app result: **`7.88%`** (`490,177 / 6,223,342` px, `method=color_yellow_blue`) — `-2.37 pp` difference due to the different/downscaled image.
+- Paper detection was clean (corners `[[12,0], [288,0], [288,299], [12,299]]` excluded white side margins without cropping or distorting paper).
+- FFT high-frequency peak/median ratio was `1.49` (no moiré grid detected **in this `300 × 300` file**; cannot rule out moiré in the original 6.2 MP Vivo V40 capture).
+
+### Measured Root Cause (`tools/diagnose_real1.py`, outputs in `outputs/diagnosis/`)
+- **Normalized HSV / LAB medians (`n = 30` each group):**
+  - Detected spots: `H=143.0 [138, 148]`, `S=255.0 [195, 255]`, `V=80.5 [69, 96]`, `L=37.0 [32, 43]`, `a=166.5 [160, 172]`, `b=96.0 [86, 105]`.
+  - Missed spots: `H=156.5 [3, 174]`, `S=221.5 [169, 255]`, `V=66.5 [58, 75]`, `L=36.0 [25, 42]`, `a=159.0 [150, 166]`, `b=115.0 [104, 143]`.
+  - Background: `H=30.0 [29, 31]`, `S=190.5 [169, 248]`, `V=253.0 [228, 255]`, `L=245.0 [224, 249]`, `a=108.0 [106, 111]`, `b=211.0 [202, 220]`.
+- **Rule rejection breakdown on missed proxy pixels (`n = 22,850` of `27,026` proxy px):**
+  - `HSV H outside [80, 148]`: **`100.00%`** (`H < 80`: `77.84%`; `H > 148`: `22.16%`)
+  - `LAB b > 138`: **`75.75%`**
+  - `HSV S < 35`: `0.00%` | `HSV V < 12`: `0.00%`
+  - Combinations: `b + H` = **`75.75%`** (`17,308 px`); `H` alone (`b <= 138`) = **`24.25%`** (`5,542 px`).
+- **Lighting normalization effect:** Not the cause (`5.38%` without norm vs. `5.51%` with norm, `+0.13 pp`).
+- **Spot size effect (proxy components):** `1–3 px`: `0.0%`, `4–10 px`: `0.0%`, `11–30 px`: `0.3%`, `31–100 px`: `8.3%`, `101–10,000 px`: `23.0%` detected.
+
+### Temporary Threshold Experiments (NOT Applied)
+*(Clean 0% synthetics tested: `c0` normal, `c0_sh` shadow, `c0_wm` warm cast, `c0_cl` cool cast.)*
+
+| Rule (Experiment Only) | `real1` Cov % | Proxy Recall % | `real1` BG FP % | `c0` | `c0_sh` | `c0_wm` | `c0_cl` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline (`b<=138, H 80–148, S>=35, V>=12`) | 5.51% | 15.5% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=138, H in [70, 170]` | 10.24% | 28.7% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=138` (no hue guard) | 12.83% | 36.0% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=145` (no hue guard) | 15.02% | 42.1% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=155, H not [15, 45]` | 18.00% | 50.5% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=155` (no hue guard) | 18.97% | 53.2% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=165` (no hue guard) | 24.46% | 68.2% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=175` (no hue guard) | 32.16% | 82.0% | 0.00% | 0.00% | **5.58%** | 0.00% | 0.00% |
+| `LAB b<=median_b - 40` | 17.21% | 48.2% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+| `LAB b<=median_b - 50` | 13.73% | 38.5% | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% |
+
+### Next Action
+- Do **not** tune to `real1.jpg` alone (no ground-truth reference coverage % and `300 × 300` resolution mismatch).
+- Collect full-resolution real WSP photos with independent reference measurements and lighting metadata, run `run_real_images.py` + `compare_reference.py`, and decide whether to widen/change the hue guard based on multi-image evidence (weighing false-positive risk from brown dirt, rust, debris, and shadows).
