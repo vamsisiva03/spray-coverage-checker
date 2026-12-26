@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/analysis_exception.dart';
+import '../models/analysis_result.dart';
+import '../models/history_entry.dart';
 import '../services/coverage_analyzer.dart';
+import '../services/history_repository.dart';
 import '../services/image_selection_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/big_action_button.dart';
@@ -18,6 +21,7 @@ class PreviewScreen extends StatefulWidget {
     required this.imagePath,
     required this.analyzer,
     required this.imageSelector,
+    required this.historyRepository,
     this.initialSourceIsCamera = true,
     super.key,
   });
@@ -25,6 +29,7 @@ class PreviewScreen extends StatefulWidget {
   final String imagePath;
   final CoverageAnalyzer analyzer;
   final ImageSelectionService imageSelector;
+  final HistoryRepository historyRepository;
   final bool initialSourceIsCamera;
 
   @override
@@ -54,6 +59,80 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
     try {
       final result = await widget.analyzer.analyze(_currentImagePath);
+      AnalysisResult displayResult = result;
+      HistoryEntry? savedEntry;
+      String displayOriginalPath = _currentImagePath;
+
+      // Save real measurements ONCE right after analysis completes (never in build()).
+      if (!result.isDemoData) {
+        final entryId = DateTime.now().microsecondsSinceEpoch.toString();
+        try {
+          savedEntry = await widget.historyRepository.saveResult(
+            entryId: entryId,
+            result: result,
+            originalImagePath: _currentImagePath,
+          );
+          final resolvedOrig = await widget.historyRepository.resolveImagePath(
+            savedEntry.originalImageRelPath,
+          );
+          final resolvedOverlay = await widget.historyRepository.resolveImagePath(
+            savedEntry.overlayImageRelPath,
+          );
+          if (resolvedOrig != null) {
+            displayOriginalPath = resolvedOrig;
+          }
+          displayResult = savedEntry.toAnalysisResult(
+            resolvedOverlayPath: resolvedOverlay ?? result.overlayImagePath,
+          );
+        } on HistoryCorruptException catch (exc) {
+          displayResult = AnalysisResult(
+            coveragePercent: result.coveragePercent,
+            stainedPixels: result.stainedPixels,
+            totalPaperPixels: result.totalPaperPixels,
+            blurScore: result.blurScore,
+            globalBrightness: result.globalBrightness,
+            paperBrightness: result.paperBrightness,
+            paperAreaPx: result.paperAreaPx,
+            paperMinSidePx: result.paperMinSidePx,
+            paperMaxSidePx: result.paperMaxSidePx,
+            paperCorners: result.paperCorners,
+            warpedWidth: result.warpedWidth,
+            warpedHeight: result.warpedHeight,
+            overlayImagePath: result.overlayImagePath,
+            detectionMethod: result.detectionMethod,
+            paperBlurScore: result.paperBlurScore,
+            whiteBalanceApplied: result.whiteBalanceApplied,
+            warnings: <String>[...result.warnings, exc.message],
+            isDemoData: false,
+          );
+        } on Object {
+          // Low storage or write error must never discard or crash the result view.
+          displayResult = AnalysisResult(
+            coveragePercent: result.coveragePercent,
+            stainedPixels: result.stainedPixels,
+            totalPaperPixels: result.totalPaperPixels,
+            blurScore: result.blurScore,
+            globalBrightness: result.globalBrightness,
+            paperBrightness: result.paperBrightness,
+            paperAreaPx: result.paperAreaPx,
+            paperMinSidePx: result.paperMinSidePx,
+            paperMaxSidePx: result.paperMaxSidePx,
+            paperCorners: result.paperCorners,
+            warpedWidth: result.warpedWidth,
+            warpedHeight: result.warpedHeight,
+            overlayImagePath: result.overlayImagePath,
+            detectionMethod: result.detectionMethod,
+            paperBlurScore: result.paperBlurScore,
+            whiteBalanceApplied: result.whiteBalanceApplied,
+            warnings: <String>[
+              ...result.warnings,
+              AppStrings.historySaveFailedWarning,
+            ],
+            isDemoData: false,
+          );
+        }
+      }
+
       if (!mounted) {
         return;
       }
@@ -61,8 +140,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => ResultScreen(
-            result: result,
-            originalImagePath: _currentImagePath,
+            result: displayResult,
+            originalImagePath: displayOriginalPath,
+            historyEntry: savedEntry,
+            historyRepository: widget.historyRepository,
           ),
         ),
       );

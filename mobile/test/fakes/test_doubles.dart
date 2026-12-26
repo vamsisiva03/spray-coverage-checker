@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:spray_coverage_checker/models/analysis_exception.dart';
 import 'package:spray_coverage_checker/models/analysis_result.dart';
+import 'package:spray_coverage_checker/models/history_entry.dart';
 import 'package:spray_coverage_checker/services/coverage_analyzer.dart';
+import 'package:spray_coverage_checker/services/history_repository.dart';
 import 'package:spray_coverage_checker/services/image_selection_service.dart';
 
 /// Controllable fake image selector for widget tests.
@@ -62,4 +66,76 @@ class FlakyFakeAnalyzer implements CoverageAnalyzer {
     }
     return delegate.analyze(imagePath);
   }
+}
+
+/// Simple in-memory HistoryRepository for fast widget tests.
+class InMemoryHistoryRepository implements HistoryRepository {
+  InMemoryHistoryRepository({List<HistoryEntry>? initial, this.failOnSave = false})
+      : _entries = List<HistoryEntry>.from(initial ?? const <HistoryEntry>[]);
+
+  final List<HistoryEntry> _entries;
+  bool failOnSave;
+  int saveCalls = 0;
+
+  @override
+  Future<List<HistoryEntry>> listEntries() async {
+    final copy = List<HistoryEntry>.from(_entries)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return copy;
+  }
+
+  @override
+  Future<HistoryEntry> saveResult({
+    required String entryId,
+    required AnalysisResult result,
+    required String originalImagePath,
+    String? label,
+    DateTime? createdAt,
+  }) async {
+    saveCalls += 1;
+    if (failOnSave) {
+      throw const FileSystemException('Simulated low storage');
+    }
+    for (final existing in _entries) {
+      if (existing.id == entryId) {
+        return existing;
+      }
+    }
+    final entry = HistoryEntry.fromResult(
+      id: entryId,
+      createdAt: createdAt ?? DateTime.now(),
+      appVersion: kAppVersion,
+      result: result,
+      originalImageRelPath: 'images/${entryId}_orig.png',
+      overlayImageRelPath: result.overlayImagePath == null ? null : 'images/${entryId}_overlay.png',
+      label: label,
+    );
+    _entries.insert(0, entry);
+    return entry;
+  }
+
+  @override
+  Future<HistoryEntry> updateLabel(String entryId, String? label) async {
+    final index = _entries.indexWhere((e) => e.id == entryId);
+    if (index < 0) {
+      throw StateError('Not found: $entryId');
+    }
+    final clean = (label == null || label.trim().isEmpty) ? null : label.trim();
+    final updated = _entries[index].copyWith(label: clean, clearLabel: clean == null);
+    _entries[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> deleteEntry(String entryId) async {
+    _entries.removeWhere((e) => e.id == entryId);
+  }
+
+  @override
+  Future<void> deleteAll() async {
+    _entries.clear();
+  }
+
+  @override
+  Future<String?> resolveImagePath(String? relPath) async => relPath;
 }

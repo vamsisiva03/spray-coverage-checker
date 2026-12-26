@@ -4,6 +4,7 @@ import 'package:spray_coverage_checker/l10n/app_strings.dart';
 import 'package:spray_coverage_checker/main.dart';
 import 'package:spray_coverage_checker/models/analysis_exception.dart';
 import 'package:spray_coverage_checker/models/analysis_result.dart';
+import 'package:spray_coverage_checker/models/history_entry.dart';
 import 'package:spray_coverage_checker/screens/result_screen.dart';
 import 'package:spray_coverage_checker/services/fake_coverage_analyzer.dart';
 import 'package:spray_coverage_checker/widgets/big_action_button.dart';
@@ -16,10 +17,12 @@ void main() {
       SprayCoverageApp(
         imageSelector: FakeImageSelectionService(),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
     expect(find.text(AppStrings.appTagline), findsOneWidget);
+    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
     for (final label in <String>[
       AppStrings.takePhoto,
       AppStrings.chooseFromGallery,
@@ -40,6 +43,7 @@ void main() {
       SprayCoverageApp(
         imageSelector: FakeImageSelectionService(),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
@@ -70,6 +74,7 @@ void main() {
         analyzer: const FakeCoverageAnalyzer(
           simulatedDelay: Duration(milliseconds: 50),
         ),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
@@ -112,6 +117,7 @@ void main() {
 
     // Back at Home.
     expect(find.text(AppStrings.appTagline), findsOneWidget);
+    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
   });
 
   testWidgets('Analysis error shows message and Retry succeeds', (tester) async {
@@ -125,6 +131,7 @@ void main() {
       SprayCoverageApp(
         imageSelector: FakeImageSelectionService(galleryPath: '/nonexistent/demo.png'),
         analyzer: analyzer,
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
@@ -160,6 +167,7 @@ void main() {
       SprayCoverageApp(
         imageSelector: selector,
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
@@ -175,6 +183,7 @@ void main() {
       SprayCoverageApp(
         imageSelector: FakeImageSelectionService(cameraPath: null),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
 
@@ -182,6 +191,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(AppStrings.appTagline), findsOneWidget);
+    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
     expect(find.text(AppStrings.errorTitle), findsNothing);
   });
 
@@ -190,6 +200,7 @@ void main() {
       SprayCoverageApp(
         imageSelector: FakeImageSelectionService(lostImagePath: '/nonexistent/recovered.png'),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
+        historyRepository: InMemoryHistoryRepository(),
       ),
     );
     await tester.pumpAndSettle();

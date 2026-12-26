@@ -69,7 +69,38 @@ class AppStrings {
   static const String historyTitle = 'History';
   static const String historyEmptyTitle = 'No saved tests yet';
   static const String historyEmptyMessage =
-      'Past spray coverage checks will appear here in a later update.';
+      'Past spray coverage checks will appear here automatically after you analyze a photo.';
+  static const String historyDeleteOneTitle = 'Delete this test?';
+  static const String historyDeleteOneBody =
+      'This will remove the saved result and its copied photos from your phone.';
+  static const String historyDeleteAllTitle = 'Delete all history?';
+  static const String historyDeleteAllBody =
+      'This will permanently remove all saved tests and photos from your phone.';
+  static const String delete = 'Delete';
+  static const String deleteAll = 'Delete All';
+  static const String cancel = 'Cancel';
+  static const String historyLoadError =
+      'Could not load saved history.';
+  static const String historyCorruptNote =
+      'The saved history file was damaged. A backup copy was kept safely in app storage.';
+  static const String historySaveFailedWarning =
+      'Could not save this test to History (phone storage may be full or unavailable).';
+  static const String savedImageMissing =
+      'Saved image file is missing.';
+  static const String appVersionLabel = 'App version';
+
+  // Labels
+  static const String labelTitle = 'Test label';
+  static const String addLabel = 'Add label';
+  static const String editLabel = 'Edit label';
+  static const String labelHint = 'For example: Top leaf, Bottom leaf';
+  static const String saveLabel = 'Save label';
+  static const String clearLabel = 'Clear';
+  static const List<String> quickLabels = <String>[
+    'Top leaf',
+    'Middle leaf',
+    'Bottom leaf',
+  ];
 
   // Errors
   static const String errorTitle = 'Something went wrong';

@@ -2,7 +2,7 @@
 
 An offline Android Flutter app designed for farmers to photograph yellow water-sensitive paper (WSP) outdoors in bright sunlight and measure spray coverage directly on the device using **OpenCV (`opencv_dart` / `dartcv4`)**.
 
-> **Current status (Phase 2, Step 2):** Real offline measurement engine connected via `OpenCvCoverageAnalyzer` running inside a background Dart isolate (`Isolate.run`). Demo banner and demo warnings are hidden on real results.
+> **Current status (Phase 2, Step 3):** Real offline OpenCV engine (`OpenCvCoverageAnalyzer` inside `Isolate.run`) + persistent offline **Test History** (`history.json` + copied images in `app_flutter/spray_history/`). Demo banner and demo warnings are hidden on real results.
 > **Important:** Accuracy on **real** water-sensitive paper photos has **not** yet been validated.
 
 ---
@@ -43,6 +43,7 @@ mobile/
 - **Minimal OpenCV modules:** `pubspec.yaml` configures `dartcv4` hooks to include only `core`, `imgcodecs`, and `imgproc`.
 - **Off the UI thread safely:** Native OpenCV `cv.Mat` pointers never cross isolates; `Isolate.run` receives plain file paths/config, disposes every `Mat`, saves the overlay PNG, and returns a plain `AnalysisResult`.
 - **No `CAMERA` permission, no `INTERNET`, no resizing/compression:** Uses Android's system camera intent and Photo Picker with full-resolution images preserved.
+- **Persistent offline History (`history.json`):** Stores relative image filenames (`images/<id>_orig.<ext>`, `images/<id>_overlay.png`), app version (`1.0.0+1`), and optional test labels inside `getApplicationDocumentsDirectory()/spray_history/` — excluded from Android cloud backup via `backup_rules.xml` and `data_extraction_rules.xml`. Corrupt `history.json` is backed up before anything new is written. Mutating operations are serialized via an async queue to avoid lost writes.
 
 ---
 

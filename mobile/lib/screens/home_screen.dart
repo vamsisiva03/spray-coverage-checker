@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/analysis_exception.dart';
+import '../models/history_entry.dart';
 import '../services/coverage_analyzer.dart';
+import '../services/history_repository.dart';
 import '../services/image_selection_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/big_action_button.dart';
@@ -18,11 +20,13 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.imageSelector,
     required this.analyzer,
+    required this.historyRepository,
     super.key,
   });
 
   final ImageSelectionService imageSelector;
   final CoverageAnalyzer analyzer;
+  final HistoryRepository historyRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -111,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
           imagePath: imagePath,
           analyzer: widget.analyzer,
           imageSelector: widget.imageSelector,
+          historyRepository: widget.historyRepository,
           initialSourceIsCamera: source == _PickSource.camera,
         ),
       ),
@@ -119,7 +124,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openHistory() {
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => HistoryScreen(historyRepository: widget.historyRepository),
+      ),
     );
   }
 
@@ -208,6 +215,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.help_outline,
                 isPrimary: false,
                 onPressed: _isBusy ? null : _openHowToUse,
+              ),
+              const SizedBox(height: 24),
+              Text(
+                '${AppStrings.appVersionLabel}: $kAppVersion',
+                style: textTheme.bodyMedium?.copyWith(color: AppTheme.textMuted),
+                textAlign: TextAlign.center,
               ),
             ],
           ),

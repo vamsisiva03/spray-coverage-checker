@@ -278,3 +278,40 @@ Command: `flutter build apk --release --split-per-abi` (exit `0`, `974.8s`, afte
 ### Next Action
 - Do **not** tune to `real1.jpg` alone (no ground-truth reference coverage % and `300 × 300` resolution mismatch).
 - Collect full-resolution real WSP photos with independent reference measurements and lighting metadata, run `run_real_images.py` + `compare_reference.py`, and decide whether to widen/change the hue guard based on multi-image evidence (weighing false-positive risk from brown dirt, rust, debris, and shadows).
+
+---
+
+## Phase 2, Step 3: Offline Test History (`mobile/`)
+
+*(No analysis code, thresholds, or Python files were modified.)*
+
+### What Was Built
+- Added `path_provider: ^2.1.7` (chose an atomic `history.json` file + copied images in `getApplicationDocumentsDirectory()/spray_history/` over `sqflite` for simplicity, zero SQLite native build overhead, and easy unit testing behind `HistoryRepository`).
+- **`mobile/lib/models/history_entry.dart`** — immutable record storing **relative** image paths (`images/<id>_orig.<ext>`, `images/<id>_overlay.png`), `appVersion` (`1.0.0+1`), `createdAt`, optional `label`, `coveragePercent`, pixel/quality stats, `detectionMethod`, `whiteBalanceApplied`, and `warnings`.
+- **`mobile/lib/services/history_repository.dart`** — `HistoryRepository` interface + `FileHistoryRepository`:
+  - Serializes all mutations (`saveResult`, `updateLabel`, `deleteEntry`, `deleteAll`) through an async queue so concurrent saves/deletes never lose entries.
+  - Idempotent `saveResult(entryId: ...)` prevents duplicate entries on rebuilds; `updateLabel()` edits in place.
+  - Corrupt `history.json` is backed up to `history.corrupt.<timestamp>.<n>.json` and throws `HistoryCorruptException` (never silently overwritten).
+  - Atomic writes (`history.json.tmp` → rename/copy over `history.json`); partial file cleanup on write failure; missing image files handled safely on read and delete.
+- **Android backup exclusion:** Added `mobile/android/app/src/main/res/xml/backup_rules.xml` (API ≤ 30) and `data_extraction_rules.xml` (API 31+), excluding `app_flutter/spray_history/` (`domain="root"`) and `spray_history/` (`domain="file"`), wired in `AndroidManifest.xml`.
+- **UI updates:**
+  - `preview_screen.dart` — saves real results once after analysis (`!isDemoData`); on storage/write failure still opens `ResultScreen` with a clear non-blocking warning.
+  - `result_screen.dart` — optional label card + `_LabelDialog` (quick chips: `Top leaf`, `Middle leaf`, `Bottom leaf` + custom text input), displays `App version`, graceful missing-image placeholder, and optional Delete button when opened from History.
+  - `history_screen.dart` — newest-first list with thumbnail, coverage %, optional label, date/time, tap to open full `ResultScreen`, delete one / delete all with confirmation dialogs, and corrupt-file / empty states.
+- **Tests:** Added `mobile/test/history_test.dart` (7 repository unit tests + 2 widget tests) and `InMemoryHistoryRepository` in `mobile/test/fakes/test_doubles.dart`.
+
+### Fix Made During Verification
+- Fixed `TextEditingController` disposed-during-dialog-animation assertion by extracting `_LabelDialog` as a `StatefulWidget` owning its controller, and cleaned up a double `pumpWidget` inside the low-storage widget test.
+
+### Actual Verification Output (2026-12-26)
+- `flutter analyze`: **`No issues found! (ran in 11.2s)`**
+- `flutter test -r expanded`:
+  - `history_test.dart` + `widget_test.dart`: **`00:02 +17: All tests passed!`**
+  - `opencv_parity_test.dart` (prior run, unchanged CV code): **`4/4 passed`** — all parity diffs `0.00 pp` (rounded 2 dp), EXIF 3/6/8 `0.00 pp`, 50.1 MP sharp card `25.29%` vs `25.29%` in **`5,334 ms`** (`peak_after=1197.7 MB`, `rss_after=155.1 MB`).
+- `flutter build apk --release --split-per-abi`: **`205.8s`** (exit `0`):
+  - `app-armeabi-v7a-release.apk` — **`20.4 MB`**
+  - `app-arm64-v8a-release.apk` — **`26.5 MB`**
+  - `app-x86_64-release.apk` — **`31.0 MB`**
+
+### Not Yet Tested
+- Real-device persistence across app force-close/restart, OS cloud backup exclusion verification, and low-storage conditions on a physical Android phone.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 (API 30) and lower: exclude spray_history from cloud backup. -->
+<full-backup-content>
+    <exclude domain="root" path="app_flutter/spray_history/" />
+    <exclude domain="file" path="spray_history/" />
+</full-backup-content>
