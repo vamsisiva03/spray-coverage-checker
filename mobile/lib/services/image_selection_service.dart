@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../l10n/app_strings.dart';
 import '../models/analysis_exception.dart';
 
 /// Abstraction over image picking so screens are easy to widget-test.
@@ -25,6 +24,9 @@ abstract class ImageSelectionService {
 /// Important: `maxWidth`, `maxHeight`, and `imageQuality` are intentionally
 /// left unset so the full original image is kept without resizing or
 /// compression (which would lose tiny 1-2 px droplets).
+///
+/// Note: User-visible error messages are rendered in the active language via
+/// `LocalizedMessages.errorText(l10n, exc)` using [AnalysisException.kind].
 class DeviceImageSelectionService implements ImageSelectionService {
   DeviceImageSelectionService({ImagePicker? picker})
       : _picker = picker ?? ImagePicker();
@@ -53,7 +55,7 @@ class DeviceImageSelectionService implements ImageSelectionService {
     } catch (exc) {
       throw AnalysisException(
         AppErrorKind.pickerFailed,
-        AppStrings.errorGenericPicker,
+        'Picker error',
         details: exc.toString(),
       );
     }
@@ -92,7 +94,7 @@ class DeviceImageSelectionService implements ImageSelectionService {
     if (path.isEmpty) {
       throw const AnalysisException(
         AppErrorKind.unreadableFile,
-        AppStrings.errorUnreadableFile,
+        'Empty file path',
       );
     }
     final file = File(path);
@@ -100,14 +102,14 @@ class DeviceImageSelectionService implements ImageSelectionService {
     if (!exists) {
       throw const AnalysisException(
         AppErrorKind.unreadableFile,
-        AppStrings.errorUnreadableFile,
+        'File does not exist',
       );
     }
     final int size = await file.length();
     if (size <= 0) {
       throw const AnalysisException(
         AppErrorKind.unreadableFile,
-        AppStrings.errorUnreadableFile,
+        'File is empty',
       );
     }
   }
@@ -117,20 +119,20 @@ class DeviceImageSelectionService implements ImageSelectionService {
     if (code.contains('denied') || code.contains('permission')) {
       return AnalysisException(
         AppErrorKind.permissionDenied,
-        AppStrings.errorPermissionDenied,
+        'Permission denied',
         details: exc.code,
       );
     }
     if (code.contains('camera') || code.contains('no_available_camera')) {
       return AnalysisException(
         AppErrorKind.cameraUnavailable,
-        AppStrings.errorCameraUnavailable,
+        'Camera unavailable',
         details: exc.code,
       );
     }
     return AnalysisException(
       AppErrorKind.pickerFailed,
-      AppStrings.errorGenericPicker,
+      'Picker error',
       details: exc.code,
     );
   }

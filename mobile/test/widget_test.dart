@@ -1,6 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spray_coverage_checker/l10n/app_strings.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:spray_coverage_checker/l10n/app_localizations.dart';
+import 'package:spray_coverage_checker/l10n/app_localizations_en.dart';
+import 'package:spray_coverage_checker/l10n/supported_locales.dart';
 import 'package:spray_coverage_checker/main.dart';
 import 'package:spray_coverage_checker/models/analysis_exception.dart';
 import 'package:spray_coverage_checker/models/analysis_result.dart';
@@ -11,6 +13,20 @@ import 'package:spray_coverage_checker/widgets/big_action_button.dart';
 
 import 'fakes/test_doubles.dart';
 
+final AppLocalizationsEn _en = AppLocalizationsEn();
+
+Widget _wrapLocalized(Widget child, {Locale locale = const Locale('en')}) {
+  return MaterialApp(
+    locale: locale,
+    supportedLocales: kSupportedLocales,
+    localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+      AppLocalizations.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    home: child,
+  );
+}
+
 void main() {
   testWidgets('Home shows main buttons with >= 48 dp touch targets', (tester) async {
     await tester.pumpWidget(
@@ -18,16 +34,20 @@ void main() {
         imageSelector: FakeImageSelectionService(),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.appTagline), findsOneWidget);
-    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
+    expect(find.text(_en.appTagline), findsOneWidget);
+    expect(find.text('${_en.appVersionLabel}: $kAppVersion'), findsOneWidget);
     for (final label in <String>[
-      AppStrings.takePhoto,
-      AppStrings.chooseFromGallery,
-      AppStrings.history,
-      AppStrings.howToUse,
+      _en.takePhoto,
+      _en.chooseFromGallery,
+      _en.history,
+      _en.howToUse,
+      _en.language,
     ]) {
       final buttonFinder = find.text(label);
       expect(buttonFinder, findsOneWidget);
@@ -44,27 +64,41 @@ void main() {
         imageSelector: FakeImageSelectionService(),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
-
-    await tester.ensureVisible(find.text(AppStrings.howToUse));
-    await tester.tap(find.text(AppStrings.howToUse));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.howToUseIntro), findsOneWidget);
-    for (final step in AppStrings.howToUseSteps) {
+    await tester.ensureVisible(find.text(_en.howToUse));
+    await tester.tap(find.text(_en.howToUse));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.howToUseIntro), findsOneWidget);
+    for (final step in <String>[
+      _en.howToUseStep1,
+      _en.howToUseStep2,
+      _en.howToUseStep3,
+      _en.howToUseStep4,
+      _en.howToUseStep5,
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(step),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text(step), findsOneWidget);
     }
 
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text(AppStrings.history));
-    await tester.tap(find.text(AppStrings.history));
+    await tester.ensureVisible(find.text(_en.history));
+    await tester.tap(find.text(_en.history));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.historyEmptyTitle), findsOneWidget);
-    expect(find.text(AppStrings.historyEmptyMessage), findsOneWidget);
+    expect(find.text(_en.historyEmptyTitle), findsOneWidget);
+    expect(find.text(_en.historyEmptyMessage), findsOneWidget);
   });
 
   testWidgets('Take Photo -> Preview -> Analyze -> Demo Result -> New Test', (tester) async {
@@ -75,30 +109,29 @@ void main() {
           simulatedDelay: Duration(milliseconds: 50),
         ),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
-
-    await tester.tap(find.text(AppStrings.takePhoto));
     await tester.pumpAndSettle();
 
-    // Preview screen is open with pinch-to-zoom InteractiveViewer.
-    expect(find.text(AppStrings.previewTitle), findsOneWidget);
+    await tester.tap(find.text(_en.takePhoto));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.previewTitle), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
 
-    await tester.tap(find.text(AppStrings.analyze));
+    await tester.tap(find.text(_en.analyze));
     await tester.pump();
-
-    // Loading overlay appears while fake analysis is running.
-    expect(find.text(AppStrings.analyzingTitle), findsOneWidget);
+    expect(find.text(_en.analyzingTitle), findsOneWidget);
 
     await tester.pumpAndSettle();
 
-    // Result screen shows demo banner, big coverage %, warnings, and New Test.
-    expect(find.text(AppStrings.resultTitle), findsOneWidget);
-    expect(find.text(AppStrings.demoBannerTitle), findsOneWidget);
+    expect(find.text(_en.resultTitle), findsOneWidget);
+    expect(find.text(_en.demoBannerTitle), findsOneWidget);
     expect(find.text('24.5%'), findsOneWidget);
 
-    final warningsFinder = find.text(AppStrings.warningsTitle);
+    final warningsFinder = find.text(_en.warningsTitle);
     await tester.scrollUntilVisible(
       warningsFinder,
       200,
@@ -106,7 +139,7 @@ void main() {
     );
     expect(warningsFinder, findsOneWidget);
 
-    final newTestFinder = find.text(AppStrings.newTest);
+    final newTestFinder = find.text(_en.newTest);
     await tester.scrollUntilVisible(
       newTestFinder,
       200,
@@ -115,9 +148,8 @@ void main() {
     await tester.tap(newTestFinder);
     await tester.pumpAndSettle();
 
-    // Back at Home.
-    expect(find.text(AppStrings.appTagline), findsOneWidget);
-    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
+    expect(find.text(_en.appTagline), findsOneWidget);
+    expect(find.text('${_en.appVersionLabel}: $kAppVersion'), findsOneWidget);
   });
 
   testWidgets('Analysis error shows message and Retry succeeds', (tester) async {
@@ -132,26 +164,30 @@ void main() {
         imageSelector: FakeImageSelectionService(galleryPath: '/nonexistent/demo.png'),
         analyzer: analyzer,
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
-
-    await tester.tap(find.text(AppStrings.chooseFromGallery));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text(AppStrings.analyze));
+    await tester.tap(find.text(_en.chooseFromGallery));
     await tester.pumpAndSettle();
 
-    // Stays on Preview and shows friendly error card with Retry.
-    expect(find.text(AppStrings.previewTitle), findsOneWidget);
-    expect(find.text('Simulated analysis failure.'), findsOneWidget);
-    expect(find.text(AppStrings.retry), findsOneWidget);
-
-    // Retry succeeds and navigates to Result screen.
-    await tester.tap(find.text(AppStrings.retry));
+    await tester.tap(find.text(_en.analyze));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.resultTitle), findsOneWidget);
-    expect(find.text(AppStrings.demoBannerTitle), findsOneWidget);
+    expect(find.text(_en.previewTitle), findsOneWidget);
+    expect(find.text(_en.errorAnalysisFailed), findsOneWidget);
+    final retryFinder = find.text(_en.retry);
+    await tester.ensureVisible(retryFinder);
+    await tester.pumpAndSettle();
+    expect(retryFinder, findsOneWidget);
+
+    await tester.tap(retryFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.resultTitle), findsOneWidget);
+    expect(find.text(_en.demoBannerTitle), findsOneWidget);
     expect(analyzer.calls, 2);
   });
 
@@ -159,7 +195,7 @@ void main() {
     final selector = FakeImageSelectionService(
       errorToThrow: const AnalysisException(
         AppErrorKind.permissionDenied,
-        AppStrings.errorPermissionDenied,
+        'Permission denied',
       ),
     );
 
@@ -168,14 +204,17 @@ void main() {
         imageSelector: selector,
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
-
-    await tester.tap(find.text(AppStrings.takePhoto));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.errorPermissionDenied), findsOneWidget);
-    expect(find.text(AppStrings.retry), findsOneWidget);
+    await tester.tap(find.text(_en.takePhoto));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.errorPermissionDenied), findsOneWidget);
+    expect(find.text(_en.retry), findsOneWidget);
   });
 
   testWidgets('Cancelled selection stays quietly on Home with no error', (tester) async {
@@ -184,15 +223,18 @@ void main() {
         imageSelector: FakeImageSelectionService(cameraPath: null),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
-
-    await tester.tap(find.text(AppStrings.takePhoto));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.appTagline), findsOneWidget);
-    expect(find.text('${AppStrings.appVersionLabel}: $kAppVersion'), findsOneWidget);
-    expect(find.text(AppStrings.errorTitle), findsNothing);
+    await tester.tap(find.text(_en.takePhoto));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_en.appTagline), findsOneWidget);
+    expect(find.text('${_en.appVersionLabel}: $kAppVersion'), findsOneWidget);
+    expect(find.text(_en.errorTitle), findsNothing);
   });
 
   testWidgets('Recovered lost camera image opens Preview screen', (tester) async {
@@ -201,12 +243,14 @@ void main() {
         imageSelector: FakeImageSelectionService(lostImagePath: '/nonexistent/recovered.png'),
         analyzer: const FakeCoverageAnalyzer(simulatedDelay: Duration.zero),
         historyRepository: InMemoryHistoryRepository(),
+        localeService: InMemoryLocaleService(),
+        speechService: FakeSpeechService(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.previewTitle), findsOneWidget);
-    expect(find.text(AppStrings.lostDataRecoveredNote), findsOneWidget);
+    expect(find.text(_en.previewTitle), findsOneWidget);
+    expect(find.text(_en.lostDataRecoveredNote), findsOneWidget);
   });
 
   testWidgets('Real ResultScreen hides demo banner and shows Stained pixels label', (tester) async {
@@ -237,17 +281,19 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ResultScreen(
+      _wrapLocalized(
+        ResultScreen(
           result: realResult,
           originalImagePath: '/nonexistent/real.png',
+          speechService: FakeSpeechService(),
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.demoBannerTitle), findsNothing);
+    expect(find.text(_en.demoBannerTitle), findsNothing);
     expect(find.text('25.34%'), findsOneWidget);
-    expect(find.text('${AppStrings.pixelsSummaryLabel}: 72243 / 285076'), findsOneWidget);
-    expect(find.textContaining(AppStrings.demoPixelsSummaryLabel), findsNothing);
+    expect(find.text('${_en.pixelsSummaryLabel}: 72,243 / 285,076'), findsOneWidget);
+    expect(find.textContaining(_en.demoPixelsSummaryLabel), findsNothing);
   });
 }

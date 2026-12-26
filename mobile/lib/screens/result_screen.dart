@@ -2,30 +2,40 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_strings.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/localized_messages.dart';
+import '../l10n/speech_formatter.dart';
 import '../models/analysis_result.dart';
 import '../models/history_entry.dart';
+import '../models/warning_record.dart';
 import '../services/history_repository.dart';
+import '../services/speech_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/big_action_button.dart';
 import '../widgets/demo_banner.dart';
+import '../widgets/voice_control_bar.dart';
 
-/// Displays the coverage percentage, highlighted-image area, optional label,
-/// app version, and warnings for either a fresh result or a saved history entry.
+/// Displays the coverage percentage (as a test estimate), highlighted overlay,
+/// optional label, app version, voice guide, and warnings localized to the
+/// active language.
 class ResultScreen extends StatefulWidget {
   const ResultScreen({
     required this.result,
     required this.originalImagePath,
+    required this.speechService,
     this.historyEntry,
     this.historyRepository,
+    this.warningRecordsOverride,
     this.showDeleteAction = false,
     super.key,
   });
 
   final AnalysisResult result;
   final String originalImagePath;
+  final SpeechService speechService;
   final HistoryEntry? historyEntry;
   final HistoryRepository? historyRepository;
+  final List<WarningRecord>? warningRecordsOverride;
   final bool showDeleteAction;
 
   @override
@@ -34,6 +44,7 @@ class ResultScreen extends StatefulWidget {
 
 class _ResultScreenState extends State<ResultScreen> {
   String? _label;
+  String? _labelCode;
   String? _labelError;
   bool _isSavingLabel = false;
 
@@ -41,6 +52,7 @@ class _ResultScreenState extends State<ResultScreen> {
   void initState() {
     super.initState();
     _label = widget.historyEntry?.label;
+    _labelCode = widget.historyEntry?.labelCode;
   }
 
   void _startNewTest(BuildContext context) {
@@ -53,13 +65,20 @@ class _ResultScreenState extends State<ResultScreen> {
     if (entry == null || repo == null || _isSavingLabel) {
       return;
     }
+    final l10n = AppLocalizations.of(context);
+    final initialText = _labelCode != null
+        ? LocalizedMessages.leafLabel(l10n, _labelCode!)
+        : (_label ?? '');
 
-    final chosen = await showDialog<String?>(
+    final selection = await showDialog<_LabelSelection?>(
       context: context,
-      builder: (_) => _LabelDialog(initialText: _label ?? ''),
+      builder: (_) => _LabelDialog(
+        initialText: initialText,
+        initialCode: _labelCode,
+      ),
     );
 
-    if (chosen == null || !mounted) {
+    if (selection == null || !mounted) {
       return;
     }
 
@@ -68,12 +87,17 @@ class _ResultScreenState extends State<ResultScreen> {
       _labelError = null;
     });
     try {
-      final updated = await repo.updateLabel(entry.id, chosen.isEmpty ? null : chosen);
+      final updated = await repo.updateLabel(
+        entry.id,
+        label: selection.customText,
+        labelCode: selection.labelCode,
+      );
       if (!mounted) {
         return;
       }
       setState(() {
         _label = updated.label;
+        _labelCode = updated.labelCode;
         _isSavingLabel = false;
       });
     } on Object {
@@ -82,7 +106,7 @@ class _ResultScreenState extends State<ResultScreen> {
       }
       setState(() {
         _isSavingLabel = false;
-        _labelError = AppStrings.historySaveFailedWarning;
+        _labelError = l10n.historySaveFailedWarning;
       });
     }
   }
@@ -93,16 +117,17 @@ class _ResultScreenState extends State<ResultScreen> {
     if (entry == null || repo == null) {
       return;
     }
+    final l10n = AppLocalizations.of(context);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.historyDeleteOneTitle),
-        content: const Text(AppStrings.historyDeleteOneBody),
+        title: Text(l10n.historyDeleteOneTitle),
+        content: Text(l10n.historyDeleteOneBody),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.cancel),
+            child: Text(l10n.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -110,7 +135,7 @@ class _ResultScreenState extends State<ResultScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.delete),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -128,26 +153,55 @@ class _ResultScreenState extends State<ResultScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
     final result = widget.result;
     final previewPath = result.overlayImagePath ?? widget.originalImagePath;
     final pixelLabel = result.isDemoData
-        ? AppStrings.demoPixelsSummaryLabel
-        : AppStrings.pixelsSummaryLabel;
-    final coverageText = result.isDemoData
-        ? '${result.coveragePercent.toStringAsFixed(1)}%'
-        : '${result.coveragePercent.toStringAsFixed(2)}%';
-    final versionText = widget.historyEntry?.appVersion ?? (result.isDemoData ? null : kAppVersion);
+        ? l10n.demoPixelsSummaryLabel
+        : l10n.pixelsSummaryLabel;
+    final coverageText = LocalizedMessages.formatPercent(
+      l10n,
+      result.coveragePercent,
+      fractionDigits: result.isDemoData ? 1 : 2,
+    );
+    final stainedText = LocalizedMessages.formatInteger(l10n, result.stainedPixels);
+    final totalText = LocalizedMessages.formatInteger(l10n, result.totalPaperPixels);
+    final versionText =
+        widget.historyEntry?.appVersion ?? (result.isDemoData ? null : kAppVersion);
     final canEditLabel = widget.historyEntry != null && widget.historyRepository != null;
+
+    final String? shownLabel = _labelCode != null
+        ? LocalizedMessages.leafLabel(l10n, _labelCode!)
+        : _label;
+
+    final List<String> displayWarnings;
+    if (widget.warningRecordsOverride != null) {
+      displayWarnings = widget.warningRecordsOverride!
+          .map((r) => LocalizedMessages.warningText(l10n, r))
+          .toList(growable: false);
+    } else if (widget.historyEntry != null) {
+      displayWarnings = widget.historyEntry!.effectiveWarningRecords
+          .map((r) => LocalizedMessages.warningText(l10n, r))
+          .toList(growable: false);
+    } else {
+      displayWarnings = result.warnings
+          .map((raw) => LocalizedMessages.warningFromRawText(l10n, raw))
+          .toList(growable: false);
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppStrings.resultTitle),
+        title: Text(
+          l10n.resultTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: <Widget>[
           if (widget.showDeleteAction && canEditLabel)
             IconButton(
               icon: const Icon(Icons.delete_outline),
-              tooltip: AppStrings.delete,
+              tooltip: l10n.delete,
               onPressed: _confirmAndDelete,
             ),
         ],
@@ -160,6 +214,16 @@ class _ResultScreenState extends State<ResultScreen> {
               const DemoBanner(),
               const SizedBox(height: 18),
             ],
+            VoiceControlBar(
+              speechService: widget.speechService,
+              textBuilder: (loc) => SpeechFormatter.buildResultSpeech(
+                loc,
+                coveragePercent: result.coveragePercent,
+                isDemoData: result.isDemoData,
+                displayWarnings: displayWarnings,
+              ),
+            ),
+            const SizedBox(height: 16),
             if (canEditLabel) ...<Widget>[
               Card(
                 child: Padding(
@@ -170,19 +234,22 @@ class _ResultScreenState extends State<ResultScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          _label ?? AppStrings.labelHint,
+                          shownLabel ?? l10n.labelHint,
                           style: textTheme.bodyLarge?.copyWith(
-                            fontWeight: _label != null ? FontWeight.w700 : FontWeight.w400,
-                            color: _label != null ? AppTheme.textDark : AppTheme.textMuted,
+                            fontWeight: shownLabel != null ? FontWeight.w700 : FontWeight.w400,
+                            color: shownLabel != null ? AppTheme.textDark : AppTheme.textMuted,
                           ),
                         ),
                       ),
                       TextButton(
                         style: TextButton.styleFrom(
-                          minimumSize: const Size(AppTheme.minTouchTarget, AppTheme.minTouchTarget),
+                          minimumSize: const Size(
+                            AppTheme.minTouchTarget,
+                            AppTheme.minTouchTarget,
+                          ),
                         ),
                         onPressed: _isSavingLabel ? null : _editLabel,
-                        child: Text(_label == null ? AppStrings.addLabel : AppStrings.editLabel),
+                        child: Text(shownLabel == null ? l10n.addLabel : l10n.editLabel),
                       ),
                     ],
                   ),
@@ -204,45 +271,58 @@ class _ResultScreenState extends State<ResultScreen> {
                 child: Column(
                   children: <Widget>[
                     Text(
-                      AppStrings.coverageLabel,
+                      l10n.coverageLabel,
                       style: textTheme.titleMedium?.copyWith(color: AppTheme.textMuted),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      coverageText,
-                      style: const TextStyle(
-                        fontSize: 56,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.primaryBlue,
-                        height: 1.05,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        coverageText,
+                        style: const TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.primaryBlue,
+                          height: 1.05,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '$pixelLabel: ${result.stainedPixels} / ${result.totalPaperPixels}',
+                      '$pixelLabel: ${l10n.pixelsRatio(stainedText, totalText)}',
                       style: textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${AppStrings.detectionMethodLabel}: ${result.detectionMethod}',
+                      '${l10n.detectionMethodLabel}: ${result.detectionMethod}',
                       style: textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
                     if (versionText != null) ...<Widget>[
                       const SizedBox(height: 4),
                       Text(
-                        '${AppStrings.appVersionLabel}: $versionText',
+                        '${l10n.appVersionLabel}: $versionText',
                         style: textTheme.bodyMedium,
                         textAlign: TextAlign.center,
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.estimateDisclaimer,
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontStyle: FontStyle.italic,
+                        color: AppTheme.textMuted,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 18),
-            Text(AppStrings.highlightedImageTitle, style: textTheme.titleLarge),
+            Text(l10n.highlightedImageTitle, style: textTheme.titleLarge),
             const SizedBox(height: 10),
             Card(
               clipBehavior: Clip.antiAlias,
@@ -262,22 +342,28 @@ class _ResultScreenState extends State<ResultScreen> {
                             child: Image.file(
                               File(previewPath),
                               fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => const Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.broken_image_outlined,
-                                      size: 56,
-                                      color: AppTheme.textMuted,
-                                    ),
-                                    SizedBox(height: 8),
-                                    Text(
-                                      AppStrings.savedImageMissing,
-                                      style: TextStyle(fontSize: 15, color: AppTheme.textMuted),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
+                              errorBuilder: (_, _, _) => Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      const Icon(
+                                        Icons.broken_image_outlined,
+                                        size: 52,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        l10n.savedImageMissing,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          color: AppTheme.textMuted,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -292,9 +378,9 @@ class _ResultScreenState extends State<ResultScreen> {
                                   horizontal: 12,
                                   vertical: 8,
                                 ),
-                                child: const Text(
-                                  AppStrings.highlightedImagePlaceholder,
-                                  style: TextStyle(fontSize: 14, color: Colors.white),
+                                child: Text(
+                                  l10n.highlightedImagePlaceholder,
+                                  style: const TextStyle(fontSize: 14, color: Colors.white),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -304,11 +390,11 @@ class _ResultScreenState extends State<ResultScreen> {
                     ),
                   ),
                   if (result.overlayImagePath != null)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       child: Text(
-                        AppStrings.overlayZoomHint,
-                        style: TextStyle(fontSize: 14, color: AppTheme.textMuted),
+                        l10n.overlayZoomHint,
+                        style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -316,13 +402,13 @@ class _ResultScreenState extends State<ResultScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            Text(AppStrings.warningsTitle, style: textTheme.titleLarge),
+            Text(l10n.warningsTitle, style: textTheme.titleLarge),
             const SizedBox(height: 10),
-            if (result.warnings.isEmpty)
+            if (displayWarnings.isEmpty)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Text(AppStrings.noWarnings, style: textTheme.bodyLarge),
+                  child: Text(l10n.noWarnings, style: textTheme.bodyLarge),
                 ),
               )
             else
@@ -337,7 +423,7 @@ class _ResultScreenState extends State<ResultScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      for (final warning in result.warnings)
+                      for (final warning in displayWarnings)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Row(
@@ -368,7 +454,7 @@ class _ResultScreenState extends State<ResultScreen> {
               ),
             const SizedBox(height: 22),
             BigActionButton(
-              label: AppStrings.newTest,
+              label: l10n.newTest,
               icon: Icons.add_a_photo,
               onPressed: () => _startNewTest(context),
             ),
@@ -380,12 +466,20 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 }
 
+class _LabelSelection {
+  const _LabelSelection({this.labelCode, this.customText});
+
+  final String? labelCode;
+  final String? customText;
+}
+
 /// Owns its [TextEditingController] so disposal happens strictly after the
 /// dialog's closing animation finishes.
 class _LabelDialog extends StatefulWidget {
-  const _LabelDialog({required this.initialText});
+  const _LabelDialog({required this.initialText, this.initialCode});
 
   final String initialText;
+  final String? initialCode;
 
   @override
   State<_LabelDialog> createState() => _LabelDialogState();
@@ -393,10 +487,12 @@ class _LabelDialog extends StatefulWidget {
 
 class _LabelDialogState extends State<_LabelDialog> {
   late final TextEditingController _controller;
+  String? _selectedCode;
 
   @override
   void initState() {
     super.initState();
+    _selectedCode = widget.initialCode;
     _controller = TextEditingController(text: widget.initialText);
   }
 
@@ -408,8 +504,9 @@ class _LabelDialogState extends State<_LabelDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text(AppStrings.labelTitle),
+      title: Text(l10n.labelTitle),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -419,11 +516,14 @@ class _LabelDialogState extends State<_LabelDialog> {
               spacing: 8,
               runSpacing: 8,
               children: <Widget>[
-                for (final preset in AppStrings.quickLabels)
+                for (final code in LeafLabelCode.all)
                   ActionChip(
-                    label: Text(preset),
+                    label: Text(LocalizedMessages.leafLabel(l10n, code)),
                     onPressed: () {
-                      _controller.text = preset;
+                      setState(() {
+                        _selectedCode = code;
+                        _controller.text = LocalizedMessages.leafLabel(l10n, code);
+                      });
                     },
                   ),
               ],
@@ -433,9 +533,16 @@ class _LabelDialogState extends State<_LabelDialog> {
               controller: _controller,
               autofocus: true,
               maxLength: 40,
-              decoration: const InputDecoration(
-                hintText: AppStrings.labelHint,
-                border: OutlineInputBorder(),
+              onChanged: (value) {
+                if (_selectedCode != null &&
+                    value != LocalizedMessages.leafLabel(l10n, _selectedCode!)) {
+                  // Once the user edits the text manually, store it verbatim as custom.
+                  setState(() => _selectedCode = null);
+                }
+              },
+              decoration: InputDecoration(
+                hintText: l10n.labelHint,
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -444,15 +551,24 @@ class _LabelDialogState extends State<_LabelDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(null),
-          child: const Text(AppStrings.cancel),
+          child: Text(l10n.cancel),
         ),
         TextButton(
-          onPressed: () => Navigator.of(context).pop(''),
-          child: const Text(AppStrings.clearLabel),
+          onPressed: () => Navigator.of(context).pop(const _LabelSelection()),
+          child: Text(l10n.clearLabel),
         ),
         ElevatedButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text(AppStrings.saveLabel),
+          onPressed: () {
+            final text = _controller.text.trim();
+            if (text.isEmpty) {
+              Navigator.of(context).pop(const _LabelSelection());
+            } else if (_selectedCode != null) {
+              Navigator.of(context).pop(_LabelSelection(labelCode: _selectedCode));
+            } else {
+              Navigator.of(context).pop(_LabelSelection(customText: text));
+            }
+          },
+          child: Text(l10n.saveLabel),
         ),
       ],
     );

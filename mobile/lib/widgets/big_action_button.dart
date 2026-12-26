@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 
 /// High-contrast full-width action button with a large outdoor touch target.
+/// Wraps text cleanly on small screens and large system font settings.
 class BigActionButton extends StatelessWidget {
   const BigActionButton({
     required this.label,
@@ -19,19 +20,22 @@ class BigActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[
-        Icon(icon, size: 26),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
+    final child = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(icon, size: 26),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              softWrap: true,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     return ConstrainedBox(

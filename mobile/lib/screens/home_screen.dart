@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_strings.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/localized_messages.dart';
+import '../l10n/speech_formatter.dart';
 import '../models/analysis_exception.dart';
 import '../models/history_entry.dart';
 import '../services/coverage_analyzer.dart';
 import '../services/history_repository.dart';
 import '../services/image_selection_service.dart';
+import '../services/speech_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/big_action_button.dart';
 import '../widgets/error_state_view.dart';
+import '../widgets/voice_control_bar.dart';
 import 'history_screen.dart';
 import 'how_to_use_screen.dart';
+import 'language_picker_screen.dart';
 import 'preview_screen.dart';
 
 enum _PickSource { camera, gallery }
@@ -21,19 +26,25 @@ class HomeScreen extends StatefulWidget {
     required this.imageSelector,
     required this.analyzer,
     required this.historyRepository,
+    required this.speechService,
+    required this.currentLocale,
+    required this.onLocaleChanged,
     super.key,
   });
 
   final ImageSelectionService imageSelector;
   final CoverageAnalyzer analyzer;
   final HistoryRepository historyRepository;
+  final SpeechService speechService;
+  final Locale currentLocale;
+  final Future<void> Function(Locale locale) onLocaleChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String? _errorMessage;
+  AnalysisException? _error;
   _PickSource? _lastSource;
   bool _isBusy = false;
 
@@ -49,8 +60,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || recoveredPath == null) {
         return;
       }
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppStrings.lostDataRecoveredNote)),
+        SnackBar(content: Text(l10n.lostDataRecoveredNote)),
       );
       await _openPreview(recoveredPath, source: _PickSource.camera);
     } on AnalysisException catch (exc) {
@@ -58,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       setState(() {
-        _errorMessage = exc.message;
+        _error = exc;
         _lastSource = _PickSource.camera;
       });
     }
@@ -70,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     setState(() {
       _isBusy = true;
-      _errorMessage = null;
+      _error = null;
       _lastSource = source;
     });
 
@@ -95,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = exc.message;
+        _error = exc;
       });
     } catch (_) {
       if (!mounted) {
@@ -103,12 +115,16 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       setState(() {
         _isBusy = false;
-        _errorMessage = AppStrings.errorGenericPicker;
+        _error = const AnalysisException(AppErrorKind.pickerFailed, '');
       });
     }
   }
 
   Future<void> _openPreview(String imagePath, {required _PickSource source}) async {
+    await widget.speechService.stop();
+    if (!mounted) {
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => PreviewScreen(
@@ -116,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
           analyzer: widget.analyzer,
           imageSelector: widget.imageSelector,
           historyRepository: widget.historyRepository,
+          speechService: widget.speechService,
           initialSourceIsCamera: source == _PickSource.camera,
         ),
       ),
@@ -123,25 +140,53 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openHistory() {
+    widget.speechService.stop();
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => HistoryScreen(historyRepository: widget.historyRepository),
+        builder: (_) => HistoryScreen(
+          historyRepository: widget.historyRepository,
+          speechService: widget.speechService,
+        ),
       ),
     );
   }
 
   void _openHowToUse() {
+    widget.speechService.stop();
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const HowToUseScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => HowToUseScreen(speechService: widget.speechService),
+      ),
+    );
+  }
+
+  void _openLanguagePicker() {
+    widget.speechService.stop();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => LanguagePickerScreen(
+          initialLocale: widget.currentLocale,
+          isFirstLaunch: false,
+          onLocaleSelected: widget.onLocaleChanged,
+          speechService: widget.speechService,
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.appTitle)),
+      appBar: AppBar(
+        title: Text(
+          l10n.appTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -151,8 +196,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 8),
               Center(
                 child: Container(
-                  width: 84,
-                  height: 84,
+                  width: 80,
+                  height: 80,
                   decoration: BoxDecoration(
                     color: AppTheme.warningAmberLight,
                     borderRadius: BorderRadius.circular(18),
@@ -161,64 +206,78 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: const Icon(
                     Icons.water_drop,
                     color: AppTheme.primaryBlue,
-                    size: 48,
+                    size: 46,
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Text(
-                AppStrings.appTitle,
+                l10n.appTitle,
                 style: textTheme.headlineMedium,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 10),
               Text(
-                AppStrings.appTagline,
+                l10n.appTagline,
                 style: textTheme.bodyLarge?.copyWith(color: AppTheme.textMuted),
                 textAlign: TextAlign.center,
               ),
-              if (_errorMessage != null) ...<Widget>[
+              const SizedBox(height: 16),
+              VoiceControlBar(
+                speechService: widget.speechService,
+                textBuilder: (loc) => loc.speechHomeSummary,
+              ),
+              if (_error != null) ...<Widget>[
                 const SizedBox(height: 20),
                 ErrorStateView(
-                  message: _errorMessage!,
+                  message: LocalizedMessages.errorText(l10n, _error!),
+                  speechService: widget.speechService,
+                  speechText: SpeechFormatter.buildErrorSpeech(l10n, _error!),
                   onRetry: () {
                     final source = _lastSource ?? _PickSource.camera;
                     _selectImage(source);
                   },
                 ),
               ],
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
               BigActionButton(
-                label: AppStrings.takePhoto,
+                label: l10n.takePhoto,
                 icon: Icons.camera_alt,
                 onPressed: _isBusy ? null : () => _selectImage(_PickSource.camera),
               ),
               const SizedBox(height: 14),
               BigActionButton(
-                label: AppStrings.chooseFromGallery,
+                label: l10n.chooseFromGallery,
                 icon: Icons.photo_library,
                 isPrimary: false,
                 onPressed: _isBusy ? null : () => _selectImage(_PickSource.gallery),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
               const Divider(thickness: 1.2, color: AppTheme.borderColor),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               BigActionButton(
-                label: AppStrings.history,
+                label: l10n.history,
                 icon: Icons.history,
                 isPrimary: false,
                 onPressed: _isBusy ? null : _openHistory,
               ),
               const SizedBox(height: 14),
               BigActionButton(
-                label: AppStrings.howToUse,
+                label: l10n.howToUse,
                 icon: Icons.help_outline,
                 isPrimary: false,
                 onPressed: _isBusy ? null : _openHowToUse,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
+              BigActionButton(
+                label: l10n.language,
+                icon: Icons.language,
+                isPrimary: false,
+                onPressed: _isBusy ? null : _openLanguagePicker,
+              ),
+              const SizedBox(height: 22),
               Text(
-                '${AppStrings.appVersionLabel}: $kAppVersion',
+                '${l10n.appVersionLabel}: $kAppVersion',
                 style: textTheme.bodyMedium?.copyWith(color: AppTheme.textMuted),
                 textAlign: TextAlign.center,
               ),

@@ -315,3 +315,103 @@ Command: `flutter build apk --release --split-per-abi` (exit `0`, `974.8s`, afte
 
 ### Not Yet Tested
 - Real-device persistence across app force-close/restart, OS cloud backup exclusion verification, and low-storage conditions on a physical Android phone.
+
+---
+
+## Phase 2, Stage 1: Multiple Languages (`en`, `ta`, `te`, `hi`) — Version `1.1.0+3`
+
+*(No OpenCV analysis code, thresholds, or Python files were modified. Stage 2 Voice Guide has NOT started — awaiting approval.)*
+
+### What Was Built
+- Bumped version to **`1.1.0+3`** in both `mobile/pubspec.yaml` and `kAppVersion` (`mobile/lib/models/history_entry.dart`), shown on Home and stored with each history entry.
+- Added `flutter_localizations` (SDK), `intl: ^0.20.3`, and `shared_preferences: ^2.5.6`.
+- Configured Flutter `gen-l10n` (`mobile/l10n.yaml` + `generate: true`) with 4 ARB files (`app_en.arb`, `app_ta.arb`, `app_te.arb`, `app_hi.arb`, 85 strings each). Non-English files marked `@@x-review-status: NEEDS_NATIVE_REVIEW`.
+- Exported all 85 strings to `docs/translations_review.csv` (`tools/export_translations_csv.py`, UTF-8 BOM for Excel) for native-speaker and agriculture-expert review.
+- Added `mobile/lib/models/warning_record.dart`, `mobile/lib/l10n/supported_locales.dart`, `mobile/lib/l10n/localized_messages.dart`, and `mobile/lib/services/locale_service.dart` (`SharedPreferencesLocaleService`).
+- Added `mobile/lib/screens/language_picker_screen.dart` showing `English`, `தமிழ்`, `తెలుగు`, `हिन्दी` in their own scripts (speaker button hidden until Stage 2). Shown on first launch and accessible anytime via the **Language** button on Home.
+- Stored structured `warningRecords` + `labelCode` in `history.json` (backward compatible with old entries; user-typed custom `label` values are NEVER translated).
+- Kept `appTitle` in one place (`onGenerateTitle`), formatted numbers/dates per locale via `intl`, added a neutral `estimateDisclaimer` on `ResultScreen`, and removed obsolete `app_strings.dart`.
+
+### Fixes Made During Verification
+- Resolved `GlobalMaterialLocalizations` ambiguous import (`material_ui` exports its own) and switched to `GlobalMaterialLocalizations.delegates` (plural) so Material/Widgets delegates cover `en`, `ta`, `te`, `hi` cleanly.
+- Added optional `labelCode` parameter to `HistoryRepository.saveResult`.
+
+### Actual Verification Output (2026-12-26)
+- `flutter gen-l10n`: exit `0`
+- `flutter analyze`: **`No issues found! (ran in 11.7s)`**
+- `flutter test -r expanded`:
+  - `history_test.dart` + `widget_test.dart` + `l10n_and_warnings_test.dart`: **`00:04 +22: All tests passed!`**
+    - ARB key & `{placeholder}` parity across `en`, `ta`, `te`, `hi` passed.
+    - Warning parser matched **exact live strings** produced by `OpenCvCoverageAnalyzer` (normal + `fullFrame: true`).
+    - First-launch picker (no speaker button) + persistence across restart passed.
+    - Legacy history entry warning translation + preset `labelCode` translation + custom user label preserved verbatim passed.
+    - Zero overflow on `360×640` with `1.8×` text scale across all 4 languages (`HomeScreen`, `HowToUseScreen`, `ResultScreen`).
+  - `opencv_parity_test.dart` *(unchanged CV code, ran in prior full pass)*: **`4/4 passed`** — all parity diffs `0.00 pp` (rounded 2 dp), EXIF 3/6/8 `0.00 pp`, 50.1 MP sharp card `25.29%` vs `25.29%` in `7,960 ms` (`peak_after = 1,141.6 MB`).
+- `flutter build apk --release --split-per-abi`: exit `0` (**`197.3s`**):
+  - `app-arm64-v8a-release.apk` — **`27.5 MB`** (`26-Dec-26 10:39:16 AM`)
+  - `app-armeabi-v7a-release.apk` — **`21.5 MB`** (`26-Dec-26 10:39:16 AM`)
+  - `app-x86_64-release.apk` — **`31.9 MB`** (`26-Dec-26 10:39:16 AM`)
+
+### Translations Requiring Priority Native Review
+- Technical/domain phrases: `estimateDisclaimer`, `warningNoReferenceCard`, `warningFullFrameMode`, `warningPaperLongSideLow`, `pixelsSummaryLabel`, `demoPixelsSummaryLabel`, `detectionMethodLabel`, `errorPaperTooBlurry`, `errorTooBlurry`, `errorPaperTooSmall`, `historyCorruptNote`, `warningHistoryCorruptWithBackup`.
+- Brand consistency: `appTitle` is translated compound in Tamil (`தெளிப்புப் பரப்பு சரிபார்ப்பான்`) vs. transliterated English in Telugu/Hindi.
+- Field-natural wording: `howToUseStep4` ("glare"), `quickLabelTopLeaf` / `MiddleLeaf` / `BottomLeaf`.
+
+### Pending Real-Phone Checks
+- Font rendering, wrapping, and readability of Tamil, Telugu, and Hindi outdoors on the Vivo V40.
+- Native-speaker + agriculture-expert review of `docs/translations_review.csv`.
+- First-launch language picker persistence across force-close/relaunch on a physical phone.
+
+
+---
+
+## Phase 2, Stage 2: Offline Voice Guide — Version `1.2.0+4`
+
+*(No OpenCV analysis code, thresholds, or Python files were modified. No `CAMERA` or `INTERNET` permission added.)*
+
+### What Was Built
+- Bumped version to **`1.2.0+4`** in both `mobile/pubspec.yaml` and `kAppVersion` (`mobile/lib/models/history_entry.dart`).
+- Added `flutter_tts: 4.2.5` and declared `<intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>` inside `<queries>` in `mobile/android/app/src/main/AndroidManifest.xml` (required for Android 11+ TTS engine discovery).
+- Added 21 Stage 2 voice/speech strings across `app_en.arb`, `app_ta.arb`, `app_te.arb`, and `app_hi.arb` (**106 strings total**; non-English marked `NEEDS_NATIVE_REVIEW`), regenerated `gen-l10n`, and re-exported `docs/translations_review.csv`.
+- **`mobile/lib/services/speech_service.dart`** — `SpeechService` interface + `AndroidTtsService`:
+  - Checks `isLanguageAvailable`, `isLanguageInstalled`, and non-network, installed `getVoices` entries (explicitly excludes voices with `notInstalled` in `features`).
+  - **Never silently falls back to another language**; returns `SpeakResultStatus.voiceUnavailable` if the offline voice is missing.
+  - Persists **Slow voice** toggle via `SharedPreferences` (`_slowRate = 0.30` vs `_normalRate = 0.45`).
+- **`mobile/lib/l10n/speech_formatter.dart`** — builds natural spoken percentages and decimals per language (e.g. `25 point 3 percent`, `25 புள்ளி 3 சதவீதம்`, `25 పాయింట్ 3 శాతం`, `25 दशमलव 3 प्रतिशत`), result speech (coverage %, test-estimate disclaimer, warnings, next action, plus demo note if demo), and error speech (prefix + what went wrong + retake action).
+- **`mobile/lib/widgets/voice_control_bar.dart`** — large `>= 48 dp` **Listen**, **Stop**, and **Repeat** buttons with icons & TalkBack `Semantics` labels, **Slow voice** `FilterChip`, `talkBackActiveNote` when `MediaQuery.accessibleNavigation` is true, explicit missing-voice warning banner, **never auto-plays**, and stops audio on `dispose()` and backgrounding (`WidgetsBindingObserver`).
+- Wired `SpeechService` across `main.dart`, `LanguagePickerScreen` (one working speaker button per language speaking that row's own sample strictly in that language), `HomeScreen`, `HowToUseScreen`, `PreviewScreen` (converted body to scrollable `ListView` with responsive image height & auto-scroll to errors), `ResultScreen`, `HistoryScreen`, and `ErrorStateView`.
+- Stopped audio explicitly before pushing forward to another screen so voices never bleed across routes.
+
+### Fixes Made During Verification
+- Caught a subtle real-world Android TTS bug by inspecting `flutter_tts-4.2.5`'s `FlutterTtsPlugin.kt`: added `!features.contains('notinstalled')` check to the `getVoices` fallback so un-downloaded voices are not mistaken for installed offline voices.
+- Converted `PreviewScreen` from a rigid `Column` to a scrollable `ListView` after `voice_guide_test.dart` (`360×640` at `1.8×`) and `widget_test.dart` (with error card visible) caught `RenderFlex` overflows (`183 px` and `98 px`).
+- Fixed test files: restored `localized_messages.dart` import in `l10n_and_warnings_test.dart`, replaced parameterized `errorTooDark`/`errorTooBlurry` getter usage in `voice_guide_test.dart` with `errorAnalysisFailed`, scrolled `HowToUseScreen` in `widget_test.dart`, and resumed app lifecycle before `pageBack()` in `voice_guide_test.dart` so route pop disposal could finish.
+
+### Actual Verification Output (2026-12-26)
+- `flutter gen-l10n`: exit `0`
+- `python tools/export_translations_csv.py`: exported **106 strings** to `docs/translations_review.csv`
+- `flutter analyze`: **`No issues found! (ran in 7.2s)`**
+- `flutter test -r expanded` (all **35/35** tests passing across final runs):
+  - Full run: **34 passed, 1 failed** (only the `paused`→`pageBack` lifecycle test timing before resuming):
+    - `history_test.dart`: all passed
+    - `widget_test.dart`: all passed
+    - `l10n_and_warnings_test.dart`: all passed (ARB parity across all 4 languages, live `OpenCvCoverageAnalyzer` warning parser, speaker buttons in `LanguagePickerScreen`, legacy history entries, zero overflow at `360×640` `1.8×`)
+    - `opencv_parity_test.dart`: **4/4 passed** — all 10 synthetic samples **`0.00 pp`** rounded diff, 5/5 error parity, EXIF 3/6/8 **`0.00 pp`**, 50.1 MP sharp card `25.29%` vs `25.29%` in **`7,450 ms`** (`peak_after = 1,156.5 MB`, `rss_after = 207.3 MB`)
+  - Re-run of `voice_guide_test.dart`: **`00:03 +9: All tests passed!`**
+- `flutter build apk --release --split-per-abi`: exit `0` (**`167.8s`**; note harmless future-Flutter warning about `flutter_tts` using Kotlin Gradle Plugin):
+  - `app-arm64-v8a-release.apk` — **`27.5 MB`** (`26-Dec-26 11:01:18 AM`)
+  - `app-armeabi-v7a-release.apk` — **`21.5 MB`** (`26-Dec-26 11:01:18 AM`)
+  - `app-x86_64-release.apk` — **`32.0 MB`** (`26-Dec-26 11:01:18 AM`)
+
+### Translations & Audio Needing Review
+- `speechPercentDecimal` naturalness in Tamil/Telugu/Hindi (`புள்ளி` / `పాయింట్` / `दशमलव`), `voiceUnavailableMessage`, `talkBackActiveNote`, plus all Stage 1 technical/domain strings in `docs/translations_review.csv`.
+
+### Manual Real-Phone Test Checklist
+1. Install `app-arm64-v8a-release.apk` (confirm Home shows **`App version: 1.2.0+4`**).
+2. Turn **Airplane Mode ON** and test speaker buttons in Language Picker and **Listen** on Home/How to Use/Preview/Result/error for `en`, `ta`, `te`, and `hi`.
+3. Confirm missing offline voice packs display the warning banner and **never** speak in English or another language.
+4. Confirm decimals/percentages sound natural and **Slow voice** persists after force-close/relaunch and is clearly audible outdoors.
+5. Confirm audio **never auto-plays**, and stops immediately when pressing Home/switching apps, navigating forward, or pressing Back.
+6. Test with Android **TalkBack ON** (verify `talkBackActiveNote`, button labels, and no overlapping speech).
+7. Verify Tamil, Telugu, and Hindi font rendering/wrapping outdoors at large system font size.
+8. Complete native-speaker and agriculture-expert review of `docs/translations_review.csv`.

@@ -1,12 +1,17 @@
 import 'analysis_result.dart';
+import 'warning_record.dart';
 
 /// Current app version stored with each saved history entry (matches pubspec.yaml).
-const String kAppVersion = '1.0.1+2';
+const String kAppVersion = '1.2.0+4';
 
 /// Immutable record stored in `history.json`.
 ///
 /// Image paths are stored **relative** to the history folder (for example,
 /// `images/<id>_orig.jpg` and `images/<id>_overlay.png`), never absolute paths.
+/// Warning codes/params are stored in [warningRecords] so history displays in
+/// the active language, while [warnings] stays readable for older entries.
+/// Preset leaf positions use [labelCode]; user-typed text uses [label] and is
+/// never translated.
 class HistoryEntry {
   const HistoryEntry({
     required this.id,
@@ -29,7 +34,9 @@ class HistoryEntry {
     this.paperBlurScore,
     this.whiteBalanceApplied = false,
     this.warnings = const <String>[],
+    this.warningRecords = const <WarningRecord>[],
     this.label,
+    this.labelCode,
   });
 
   final String id;
@@ -52,9 +59,24 @@ class HistoryEntry {
   final double? paperBlurScore;
   final bool whiteBalanceApplied;
   final List<String> warnings;
+  final List<WarningRecord> warningRecords;
   final String? label;
+  final String? labelCode;
 
-  HistoryEntry copyWith({String? label, bool clearLabel = false}) {
+  /// Returns structured records, deriving them from legacy [warnings] if absent.
+  List<WarningRecord> get effectiveWarningRecords {
+    if (warningRecords.isNotEmpty) {
+      return warningRecords;
+    }
+    return warnings.map(WarningRecord.fromLegacyText).toList(growable: false);
+  }
+
+  HistoryEntry copyWith({
+    String? label,
+    bool clearLabel = false,
+    String? labelCode,
+    bool clearLabelCode = false,
+  }) {
     return HistoryEntry(
       id: id,
       createdAt: createdAt,
@@ -76,7 +98,9 @@ class HistoryEntry {
       paperBlurScore: paperBlurScore,
       whiteBalanceApplied: whiteBalanceApplied,
       warnings: warnings,
+      warningRecords: warningRecords,
       label: clearLabel ? null : (label ?? this.label),
+      labelCode: clearLabelCode ? null : (labelCode ?? this.labelCode),
     );
   }
 
@@ -112,7 +136,11 @@ class HistoryEntry {
     required String originalImageRelPath,
     String? overlayImageRelPath,
     String? label,
+    String? labelCode,
   }) {
+    final records = result.warnings
+        .map(WarningRecord.fromLegacyText)
+        .toList(growable: false);
     return HistoryEntry(
       id: id,
       createdAt: createdAt,
@@ -134,7 +162,9 @@ class HistoryEntry {
       paperBlurScore: result.paperBlurScore,
       whiteBalanceApplied: result.whiteBalanceApplied,
       warnings: List<String>.unmodifiable(result.warnings),
-      label: label,
+      warningRecords: List<WarningRecord>.unmodifiable(records),
+      label: labelCode != null ? null : label,
+      labelCode: labelCode,
     );
   }
 
@@ -160,7 +190,9 @@ class HistoryEntry {
       'paperBlurScore': paperBlurScore,
       'whiteBalanceApplied': whiteBalanceApplied,
       'warnings': warnings,
+      'warningRecords': warningRecords.map((r) => r.toJson()).toList(growable: false),
       'label': label,
+      'labelCode': labelCode,
     };
   }
 
@@ -169,6 +201,13 @@ class HistoryEntry {
     final warnings = rawWarnings is List
         ? rawWarnings.map((e) => e.toString()).toList(growable: false)
         : const <String>[];
+
+    final rawRecords = json['warningRecords'];
+    final warningRecords = rawRecords is List
+        ? rawRecords
+            .map((e) => WarningRecord.fromJson(Map<String, Object?>.from(e as Map)))
+            .toList(growable: false)
+        : warnings.map(WarningRecord.fromLegacyText).toList(growable: false);
 
     return HistoryEntry(
       id: json['id']! as String,
@@ -191,7 +230,9 @@ class HistoryEntry {
       paperBlurScore: (json['paperBlurScore'] as num?)?.toDouble(),
       whiteBalanceApplied: (json['whiteBalanceApplied'] as bool?) ?? false,
       warnings: warnings,
+      warningRecords: warningRecords,
       label: json['label'] as String?,
+      labelCode: json['labelCode'] as String?,
     );
   }
 }

@@ -1,0 +1,225 @@
+{
+  "@@locale": "en",
+  "@@x-review-status": "SOURCE_ENGLISH",
+  "appTitle": "Spray Coverage Checker",
+  "appTagline": "Check how much of your yellow spray paper is covered with blue droplets.",
+  "takePhoto": "Take Photo",
+  "chooseFromGallery": "Choose from Gallery",
+  "history": "History",
+  "howToUse": "How to Use",
+  "language": "Language",
+  "chooseLanguageTitle": "Choose Language",
+  "chooseLanguageSubtitle": "You can change this later from the Home screen.",
+  "continueLabel": "Continue",
+  "analyze": "Analyze",
+  "retake": "Retake",
+  "retry": "Retry",
+  "newTest": "New Test",
+  "back": "Back",
+  "demoBannerTitle": "DEMO DATA - not a real measurement",
+  "demoBannerSubtitle": "This screen shows sample numbers only.",
+  "howToUseTitle": "How to Use",
+  "howToUseIntro": "Follow these 5 steps for a clear photo of your water-sensitive paper:",
+  "howToUseStep1": "Place the yellow paper flat where spray will land.",
+  "howToUseStep2": "Spray the area as usual.",
+  "howToUseStep3": "Let the paper dry completely before touching it.",
+  "howToUseStep4": "Photograph the paper flat in even light, without shadows or glare.",
+  "howToUseStep5": "Hold the phone steady directly above the paper so all four corners show.",
+  "howToUseTipTitle": "Helpful tip",
+  "howToUseTipBody": "Place the card on a plain dark surface (like soil or cloth) so the edges are easy to see.",
+  "previewTitle": "Check Photo",
+  "previewHint": "Pinch with two fingers to zoom. Make sure the whole card is sharp and flat.",
+  "analyzingTitle": "Checking photo...",
+  "analyzingSubtitle": "Please wait a moment.",
+  "unreadableImageTitle": "Could not open this photo",
+  "unreadableImageMessage": "The image file could not be read. Please take or choose another photo.",
+  "resultTitle": "Spray Result",
+  "coverageLabel": "Paper covered (test estimate)",
+  "estimateDisclaimer": "Test estimate only. Accuracy on real water-sensitive paper is not yet validated. Purple or very small droplets may be missed.",
+  "highlightedImageTitle": "Detected Stains Preview",
+  "highlightedImagePlaceholder": "Highlighted stain overlay will appear here once analysis completes.",
+  "warningsTitle": "Notes & Warnings",
+  "noWarnings": "No warnings.",
+  "pixelsSummaryLabel": "Stained pixels",
+  "demoPixelsSummaryLabel": "Demo pixel count",
+  "pixelsRatio": "{stained} / {total}",
+  "@pixelsRatio": {
+    "placeholders": {
+      "stained": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "detectionMethodLabel": "Detection method",
+  "overlayZoomHint": "Pinch with two fingers to zoom the stain overlay.",
+  "historyTitle": "History",
+  "historyEmptyTitle": "No saved tests yet",
+  "historyEmptyMessage": "Past spray coverage checks will appear here automatically after you analyze a photo.",
+  "historyDeleteOneTitle": "Delete this test?",
+  "historyDeleteOneBody": "This will remove the saved result and its copied photos from your phone.",
+  "historyDeleteAllTitle": "Delete all history?",
+  "historyDeleteAllBody": "This will permanently remove all saved tests and photos from your phone.",
+  "delete": "Delete",
+  "deleteAll": "Delete All",
+  "cancel": "Cancel",
+  "historyLoadError": "Could not load saved history.",
+  "historyCorruptNote": "The saved history file was damaged. A backup copy was kept safely in app storage.",
+  "historySaveFailedWarning": "Could not save this test to History (phone storage may be full or unavailable).",
+  "savedImageMissing": "Saved image file is missing.",
+  "appVersionLabel": "App version",
+  "labelTitle": "Test label",
+  "addLabel": "Add label",
+  "editLabel": "Edit label",
+  "labelHint": "For example: Top leaf, Bottom leaf",
+  "saveLabel": "Save label",
+  "clearLabel": "Clear",
+  "quickLabelTopLeaf": "Top leaf",
+  "quickLabelMiddleLeaf": "Middle leaf",
+  "quickLabelBottomLeaf": "Bottom leaf",
+  "errorTitle": "Something went wrong",
+  "errorPermissionDenied": "Access to the camera or photos was denied. Please allow it in your phone Settings and try again.",
+  "errorCameraUnavailable": "Could not open the camera app. Check that a camera app is available and try again.",
+  "errorUnreadableFile": "The selected photo could not be read or is empty. Please choose another photo.",
+  "errorAnalysisFailed": "We could not finish checking this photo. Please try again.",
+  "errorGenericPicker": "Could not get a photo right now. Please try again.",
+  "errorTooDark": "Image is too dark (brightness {value} is below {threshold}). Retake the photo in brighter, even light.",
+  "@errorTooDark": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "errorTooBlurry": "Image is too blurry (sharpness {value} is below {threshold}). Hold the phone steady and tap to focus on the paper.",
+  "@errorTooBlurry": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "errorPaperTooDark": "The paper is too dark (brightness {value} is below {threshold}). Move to brighter, even light.",
+  "@errorPaperTooDark": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "errorPaperTooBlurry": "The paper is too blurry (sharpness {value} is below {threshold}), even if the background looks sharp. Tap on the paper to focus and retake.",
+  "@errorPaperTooBlurry": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "String"
+      }
+    }
+  },
+  "errorPaperNotFound": "Paper not found. Place the full yellow card flat on a contrasting surface with all four corners visible.",
+  "errorPaperTooSmall": "The paper is too small in the photo (area {area} px, needs at least {minArea} px). Move the phone closer.",
+  "@errorPaperTooSmall": {
+    "placeholders": {
+      "area": {
+        "type": "String"
+      },
+      "minArea": {
+        "type": "String"
+      }
+    }
+  },
+  "warningNoReferenceCard": "No neutral reference card provided; strong warm or cool light can shift the estimate.",
+  "warningFullFrameMode": "Full-frame mode: paper detection was skipped; the whole image is assumed to be paper.",
+  "warningPaperLongSideLow": "Detected paper long side is {longSide} px (under {recommended} px recommended); very small droplets may be missed. Move closer or use higher resolution.",
+  "@warningPaperLongSideLow": {
+    "placeholders": {
+      "longSide": {
+        "type": "String"
+      },
+      "recommended": {
+        "type": "String"
+      }
+    }
+  },
+  "warningHistoryCorruptWithBackup": "Saved history file could not be read. A backup copy was kept at {backupPath}.",
+  "@warningHistoryCorruptWithBackup": {
+    "placeholders": {
+      "backupPath": {
+        "type": "String"
+      }
+    }
+  },
+  "lostDataRecoveredNote": "Your last photo was recovered after the app restarted.",
+  "listen": "Listen",
+  "stopListening": "Stop",
+  "repeatAudio": "Repeat",
+  "slowSpeech": "Slow voice",
+  "playLanguageSample": "Hear {languageName}",
+  "@playLanguageSample": {
+    "placeholders": {
+      "languageName": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceUnavailableTitle": "Offline voice not installed",
+  "voiceUnavailableMessage": "No offline voice is installed for {languageName}. Open phone Settings, go to Accessibility, then Text-to-speech output, and install the voice data. The app will not speak in another language.",
+  "@voiceUnavailableMessage": {
+    "placeholders": {
+      "languageName": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceErrorMessage": "Could not start voice playback on this phone. Please check your text-to-speech settings.",
+  "talkBackActiveNote": "Screen reader is active. Tap Listen only if you want extra voice guidance.",
+  "speechPercentWhole": "{whole} percent",
+  "@speechPercentWhole": {
+    "placeholders": {
+      "whole": {
+        "type": "String"
+      }
+    }
+  },
+  "speechPercentDecimal": "{whole} point {decimal} percent",
+  "@speechPercentDecimal": {
+    "placeholders": {
+      "whole": {
+        "type": "String"
+      },
+      "decimal": {
+        "type": "String"
+      }
+    }
+  },
+  "speechHomeSummary": "Spray Coverage Checker. Tap Take Photo to photograph your yellow paper. Or tap Choose from Gallery. You can also open History, How to Use, or Language.",
+  "speechHowToUseSummary": "How to use. Step 1: Place the yellow paper flat where spray will land. Step 2: Spray as usual. Step 3: Let the paper dry completely. Step 4: Take a flat photo in even light, without shadows or glare. Step 5: Hold the phone steady above the paper so all four corners show.",
+  "speechPreviewSummary": "Check photo. Pinch with two fingers to zoom. Make sure the whole card is sharp and flat. Tap Analyze to check, or tap Retake to take another photo.",
+  "speechResultIntro": "Result. About {percent} of the paper is covered. This is a test estimate only. Accuracy on real paper is not yet validated. Purple or very small droplets may be missed.",
+  "@speechResultIntro": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "speechResultDemoNote": "This is demo data, not a real measurement.",
+  "speechResultWarningsIntro": "Notes to check.",
+  "speechResultNextAction": "Next, you can retake the photo in even light, or check another leaf position.",
+  "speechErrorPrefix": "Photo could not be checked.",
+  "speechErrorNextAction": "Please retake the photo flat in bright, even light, with all four corners visible.",
+  "speechLanguageSample": "This is English."
+}

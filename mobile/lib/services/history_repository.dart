@@ -30,11 +30,18 @@ abstract class HistoryRepository {
     required AnalysisResult result,
     required String originalImagePath,
     String? label,
+    String? labelCode,
     DateTime? createdAt,
   });
 
   /// Updates the optional label on an existing entry in place.
-  Future<HistoryEntry> updateLabel(String entryId, String? label);
+  /// Preset leaf positions pass [labelCode] (translatable); user-typed custom
+  /// text passes [label] with `labelCode: null` (never translated).
+  Future<HistoryEntry> updateLabel(
+    String entryId, {
+    String? label,
+    String? labelCode,
+  });
 
   /// Deletes one entry and its copied image files. Missing files are ignored.
   Future<void> deleteEntry(String entryId);
@@ -205,6 +212,7 @@ class FileHistoryRepository implements HistoryRepository {
     required AnalysisResult result,
     required String originalImagePath,
     String? label,
+    String? labelCode,
     DateTime? createdAt,
   }) {
     return _enqueue(() async {
@@ -247,7 +255,9 @@ class FileHistoryRepository implements HistoryRepository {
           }
         }
 
-        final cleanLabel = _normalizeLabel(label);
+        final cleanCode =
+            (labelCode == null || labelCode.trim().isEmpty) ? null : labelCode.trim();
+        final cleanLabel = cleanCode != null ? null : _normalizeLabel(label);
         final entry = HistoryEntry.fromResult(
           id: entryId,
           createdAt: createdAt ?? DateTime.now(),
@@ -256,6 +266,7 @@ class FileHistoryRepository implements HistoryRepository {
           originalImageRelPath: origRel,
           overlayImageRelPath: overlayRel,
           label: cleanLabel,
+          labelCode: cleanCode,
         );
 
         entries.insert(0, entry);
@@ -271,7 +282,11 @@ class FileHistoryRepository implements HistoryRepository {
   }
 
   @override
-  Future<HistoryEntry> updateLabel(String entryId, String? label) {
+  Future<HistoryEntry> updateLabel(
+    String entryId, {
+    String? label,
+    String? labelCode,
+  }) {
     return _enqueue(() async {
       final baseDir = await _ensureBaseDir();
       final entries = await _readEntriesLocked(baseDir);
@@ -279,10 +294,15 @@ class FileHistoryRepository implements HistoryRepository {
       if (index < 0) {
         throw StateError('History entry not found: $entryId');
       }
-      final cleanLabel = _normalizeLabel(label);
+      final cleanCode = (labelCode == null || labelCode.trim().isEmpty)
+          ? null
+          : labelCode.trim();
+      final cleanLabel = cleanCode != null ? null : _normalizeLabel(label);
       final updated = entries[index].copyWith(
         label: cleanLabel,
         clearLabel: cleanLabel == null,
+        labelCode: cleanCode,
+        clearLabelCode: cleanCode == null,
       );
       entries[index] = updated;
       await _writeEntriesLocked(baseDir, entries);

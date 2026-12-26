@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_strings.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 /// High-visibility banner shown whenever displayed numbers are demo placeholders.
@@ -9,6 +9,7 @@ class DemoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -17,27 +18,27 @@ class DemoBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.warningBorder, width: 2),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(Icons.warning_amber_rounded, color: AppTheme.textDark, size: 30),
-          SizedBox(width: 12),
+          const Icon(Icons.warning_amber_rounded, color: AppTheme.textDark, size: 30),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  AppStrings.demoBannerTitle,
-                  style: TextStyle(
+                  l10n.demoBannerTitle,
+                  style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.textDark,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  AppStrings.demoBannerSubtitle,
-                  style: TextStyle(
+                  l10n.demoBannerSubtitle,
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                     color: AppTheme.textDark,

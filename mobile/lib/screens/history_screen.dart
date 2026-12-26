@@ -2,26 +2,25 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_strings.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/localized_messages.dart';
 import '../models/history_entry.dart';
 import '../services/history_repository.dart';
+import '../services/speech_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/error_state_view.dart';
 import 'result_screen.dart';
-
-String _formatDateTime(DateTime dt) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${dt.year}-${two(dt.month)}-${two(dt.day)}  ${two(dt.hour)}:${two(dt.minute)}';
-}
 
 /// Lists saved spray coverage tests newest first with thumbnail, date, and %.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
     required this.historyRepository,
+    required this.speechService,
     super.key,
   });
 
   final HistoryRepository historyRepository;
+  final SpeechService speechService;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -63,18 +62,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (!mounted) {
         return;
       }
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _entries = const <HistoryEntry>[];
-        _errorMessage = '${AppStrings.historyCorruptNote}\n${exc.backupPath}';
+        _errorMessage = '${l10n.historyCorruptNote}\n${exc.backupPath}';
         _loading = false;
       });
     } on Object {
       if (!mounted) {
         return;
       }
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _entries = const <HistoryEntry>[];
-        _errorMessage = AppStrings.historyLoadError;
+        _errorMessage = l10n.historyLoadError;
         _loading = false;
       });
     }
@@ -87,11 +88,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return;
     }
 
+    await widget.speechService.stop();
+    if (!mounted) {
+      return;
+    }
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ResultScreen(
           result: entry.toAnalysisResult(resolvedOverlayPath: overlayPath),
           originalImagePath: origPath ?? '',
+          speechService: widget.speechService,
           historyEntry: entry,
           historyRepository: widget.historyRepository,
           showDeleteAction: true,
@@ -105,15 +111,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _confirmDeleteOne(HistoryEntry entry) async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.historyDeleteOneTitle),
-        content: const Text(AppStrings.historyDeleteOneBody),
+        title: Text(l10n.historyDeleteOneTitle),
+        content: Text(l10n.historyDeleteOneBody),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.cancel),
+            child: Text(l10n.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -121,7 +128,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.delete),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -138,15 +145,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _confirmDeleteAll() async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.historyDeleteAllTitle),
-        content: const Text(AppStrings.historyDeleteAllBody),
+        title: Text(l10n.historyDeleteAllTitle),
+        content: Text(l10n.historyDeleteAllBody),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.cancel),
+            child: Text(l10n.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -154,7 +162,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.deleteAll),
+            child: Text(l10n.deleteAll),
           ),
         ],
       ),
@@ -172,16 +180,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppStrings.historyTitle),
+        title: Text(
+          l10n.historyTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: <Widget>[
           if (_entries.isNotEmpty)
             IconButton(
               icon: const Icon(Icons.delete_sweep_outlined),
-              tooltip: AppStrings.deleteAll,
+              tooltip: l10n.deleteAll,
               onPressed: _confirmDeleteAll,
             ),
         ],
@@ -190,18 +203,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _errorMessage != null
-                ? Padding(
+                ? SingleChildScrollView(
                     padding: const EdgeInsets.all(20),
-                    child: Center(
-                      child: ErrorStateView(
-                        message: _errorMessage!,
-                        onRetry: _load,
-                      ),
+                    child: ErrorStateView(
+                      message: _errorMessage!,
+                      speechService: widget.speechService,
+                      onRetry: _load,
                     ),
                   )
                 : _entries.isEmpty
                     ? Center(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: const EdgeInsets.all(28),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -213,13 +225,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                AppStrings.historyEmptyTitle,
+                                l10n.historyEmptyTitle,
                                 style: textTheme.titleLarge,
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                AppStrings.historyEmptyMessage,
+                                l10n.historyEmptyMessage,
                                 style: textTheme.bodyLarge?.copyWith(color: AppTheme.textMuted),
                                 textAlign: TextAlign.center,
                               ),
@@ -234,6 +246,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         itemBuilder: (context, index) {
                           final entry = _entries[index];
                           final thumbPath = _thumbnailPaths[entry.id];
+                          final displayLabel =
+                              LocalizedMessages.displayEntryLabel(l10n, entry);
 
                           return Card(
                             clipBehavior: Clip.antiAlias,
@@ -272,7 +286,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: <Widget>[
                                           Text(
-                                            '${entry.coveragePercent.toStringAsFixed(2)}%',
+                                            LocalizedMessages.formatPercent(
+                                              l10n,
+                                              entry.coveragePercent,
+                                            ),
                                             style: const TextStyle(
                                               fontSize: 26,
                                               fontWeight: FontWeight.w900,
@@ -280,22 +297,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                               height: 1.1,
                                             ),
                                           ),
-                                          if (entry.label != null) ...<Widget>[
+                                          if (displayLabel != null) ...<Widget>[
                                             const SizedBox(height: 2),
                                             Text(
-                                              entry.label!,
+                                              displayLabel,
                                               style: const TextStyle(
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.w700,
                                                 color: AppTheme.textDark,
                                               ),
-                                              maxLines: 1,
+                                              maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ],
                                           const SizedBox(height: 2),
                                           Text(
-                                            _formatDateTime(entry.createdAt),
+                                            LocalizedMessages.formatDateTime(
+                                              l10n,
+                                              entry.createdAt,
+                                            ),
                                             style: textTheme.bodyMedium,
                                           ),
                                         ],
@@ -311,7 +331,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                         color: AppTheme.errorRed,
                                         size: 26,
                                       ),
-                                      tooltip: AppStrings.delete,
+                                      tooltip: l10n.delete,
                                       onPressed: () => _confirmDeleteOne(entry),
                                     ),
                                   ],
